@@ -4,27 +4,56 @@
   const ALL_QUESTIONS = [
     ...(window.VTMO_QUESTIONS_M1 || []),
     ...(window.VTMO_QUESTIONS_M2 || []),
-    ...(window.VTMO_QUESTIONS_M3 || [])
+    ...(window.VTMO_QUESTIONS_M3 || []),
+    ...(window.VTMO_QUESTIONS_M4 || []),
+    ...(window.VTMO_QUESTIONS_M5 || []),
+    ...(window.VTMO_QUESTIONS_M6 || []),
+    ...(window.VTMO_QUESTIONS_M7 || [])
   ];
+  const QUESTION_BY_ID = new Map(ALL_QUESTIONS.map((q) => [q.id, q]));
 
   const MANG_META = {
     mang1: {
       key: 'mang1',
       name: 'Mảng 1: Số học & Chữ số',
       icon: '🔢',
-      desc: 'Buổi 1 • Đếm số, làm tròn, đánh số trang, chữ cái thay số & bảng kỳ diệu (27 câu trên lớp + 27 câu BTVN)'
+      desc: 'Đếm số, làm tròn, đánh số trang, chữ cái thay số & bảng kỳ diệu'
     },
     mang2: {
       key: 'mang2',
       name: 'Mảng 2: Phép tính thông minh',
       icon: '⚡',
-      desc: 'Buổi 2 • Thứ tự phép tính, tính nhanh, tính ngược, tháp số, chẵn lẻ & tối ưu (38 câu + 14 ví dụ)'
+      desc: 'Thứ tự phép tính, tính nhanh, tính ngược, tháp số, chẵn lẻ & tối ưu'
     },
     mang3: {
       key: 'mang3',
       name: 'Mảng 3: Dãy số & Quy luật',
       icon: '🔄',
-      desc: 'Buổi 3 • Dãy cách đều, Fibonacci, chu kỳ, que diêm, dãy hình & chia hết có dư (37 câu + 12 ví dụ)'
+      desc: 'Dãy cách đều, Fibonacci, chu kỳ, que diêm, dãy hình & chia hết có dư'
+    },
+    mang4: {
+      key: 'mang4',
+      name: 'Mảng 4: Phương pháp giải toán',
+      icon: '🧠',
+      desc: 'Sơ đồ đoạn thẳng, giả thiết tạm, phân số, tuổi tác & tỉ số nhanh'
+    },
+    mang5: {
+      key: 'mang5',
+      name: 'Mảng 5: Thực tế & Đo lường',
+      icon: '⏱',
+      desc: 'Đổi đơn vị, trồng cây, thời gian, đồng hồ qua gương, lịch & tính quãng đường'
+    },
+    mang6: {
+      key: 'mang6',
+      name: 'Mảng 6: Hình học & Không gian',
+      icon: '📐',
+      desc: 'Chu vi, diện tích, đếm hình, ghép cắt hình, gấp giấy & hình lập phương'
+    },
+    mang7: {
+      key: 'mang7',
+      name: 'Mảng 7: Tư duy & Logic VTMO',
+      icon: '🧩',
+      desc: 'Suy luận logic, đường đi lưới, Dirichlet, xúc xắc, KenKen & giải mã Braille'
     }
   };
 
@@ -172,13 +201,13 @@
       card.innerHTML = `
         <div class="mang-card-top">
           <span class="mang-icon">${m.icon}</span>
-          <span class="mang-badge">${qs.length} câu</span>
+          <span class="mang-badge">${solved}/${qs.length} đạt</span>
         </div>
         <h3>${escHtml(m.name)}</h3>
         <p>${escHtml(m.desc)}</p>
-        <div class="mang-meta">
-          <span>Đã đạt: ${solved}/${qs.length}</span>
-          <span style="color:var(--primary)">Vào học →</span>
+        <div class="mang-meta" style="gap:6px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-outline" style="min-height:30px; padding:4px 9px; font-size:12px;" onclick="event.stopPropagation(); VTMOApp.openTheory('${m.key}')">📖 Lý thuyết</button>
+          <button type="button" class="btn btn-primary" style="min-height:30px; padding:4px 9px; font-size:12px;" onclick="event.stopPropagation(); VTMOApp.startCustom('${m.key}', 'all', 'sprint', 'Luyện nhanh ${escHtml(m.name)}', 10)">⚡ 10 câu</button>
         </div>
       `;
       mangGrid.appendChild(card);
@@ -337,18 +366,104 @@
     });
   }
 
-  function startMockExam(count = 20) {
-    const m1 = shuffle(ALL_QUESTIONS.filter((q) => q.mang === 'mang1')).slice(0, 7);
-    const m2 = shuffle(ALL_QUESTIONS.filter((q) => q.mang === 'mang2')).slice(0, 7);
-    const m3 = shuffle(ALL_QUESTIONS.filter((q) => q.mang === 'mang3')).slice(0, count - 14);
-    const qs = [...m1, ...m2, ...m3];
+  function pickExamPool(pool, count, usedIds, fallbackPool) {
+    const picked = [];
+    for (const q of shuffle(pool)) {
+      if (picked.length >= count) break;
+      if (!usedIds.has(q.id)) {
+        usedIds.add(q.id);
+        picked.push(q);
+      }
+    }
+    if (picked.length < count && fallbackPool) {
+      for (const q of shuffle(fallbackPool)) {
+        if (picked.length >= count) break;
+        if (!usedIds.has(q.id)) {
+          usedIds.add(q.id);
+          picked.push(q);
+        }
+      }
+    }
+    return picked;
+  }
+
+  function startVTMOExam(presetKey = 'standard') {
+    const PRESETS = {
+      foundation: {
+        title: '🏆 Thi Thử VTMO • Đề 1: Nền tảng (25 câu)',
+        aPool: (q) => q.type === 'mc' && (q.targetSec || 60) <= 60,
+        bPool: (q) => q.type === 'mc' && (q.targetSec || 60) >= 45 && (q.targetSec || 60) <= 85,
+        cPool: (q) => q.type === 'open' && (q.targetSec || 60) <= 95,
+        quotasA: { mang1: 2, mang2: 2, mang3: 1, mang4: 2, mang5: 1, mang6: 1, mang7: 1 },
+        quotasB: { mang1: 1, mang2: 2, mang3: 2, mang4: 2, mang5: 1, mang6: 1, mang7: 1 },
+        quotasC: { mang1: 1, mang2: 1, mang3: 1, mang5: 1, mang7: 1 }
+      },
+      standard: {
+        title: '🏆 Thi Thử VTMO • Đề 2: Chuẩn 2024–2026 (25 câu)',
+        aPool: (q) => q.type === 'mc' && (q.targetSec || 60) <= 75,
+        bPool: (q) => q.type === 'mc' && (q.targetSec || 60) >= 50,
+        cPool: (q) => q.type === 'open' && (q.targetSec || 60) >= 65,
+        quotasA: { mang1: 2, mang2: 2, mang3: 1, mang4: 2, mang5: 1, mang6: 1, mang7: 1 },
+        quotasB: { mang1: 1, mang2: 1, mang3: 1, mang4: 1, mang5: 2, mang6: 2, mang7: 2 },
+        quotasC: { mang2: 1, mang5: 1, mang6: 1, mang7: 2 }
+      },
+      medal: {
+        title: '🏆 Thi Thử VTMO • Đề 3: Săn Huy Chương (25 câu)',
+        aPool: (q) => q.type === 'mc' && (q.targetSec || 60) >= 55,
+        bPool: (q) => q.type === 'mc' && (q.targetSec || 60) >= 70,
+        cPool: (q) => q.type === 'open' && (q.targetSec || 60) >= 85,
+        quotasA: { mang1: 1, mang2: 1, mang3: 2, mang4: 2, mang5: 1, mang6: 2, mang7: 1 },
+        quotasB: { mang1: 1, mang3: 1, mang4: 2, mang5: 2, mang6: 2, mang7: 2 },
+        quotasC: { mang5: 1, mang6: 2, mang7: 2 }
+      },
+      random: {
+        title: '🏆 Thi Thử VTMO • Đề 4: Ngẫu Nhiên 7 Mảng (25 câu)',
+        aPool: (q) => q.type === 'mc',
+        bPool: (q) => q.type === 'mc',
+        cPool: (q) => q.type === 'open',
+        quotasA: { mang1: 2, mang2: 1, mang3: 1, mang4: 2, mang5: 1, mang6: 1, mang7: 2 },
+        quotasB: { mang1: 1, mang2: 2, mang3: 2, mang4: 1, mang5: 2, mang6: 1, mang7: 1 },
+        quotasC: { mang1: 1, mang3: 1, mang5: 1, mang6: 1, mang7: 1 }
+      }
+    };
+    const cfg = PRESETS[presetKey] || PRESETS.standard;
+    const allMc = ALL_QUESTIONS.filter((q) => q.type === 'mc');
+    const allOpen = [
+      ...ALL_QUESTIONS.filter((q) => q.type === 'open'),
+      ...ALL_QUESTIONS.filter((q) => q.type === 'open_multi')
+    ];
+    const usedIds = new Set();
+
+    const buildSection = (quotas, filterFn, targetLen, fallbackAll) => {
+      const part = [];
+      Object.entries(quotas).forEach(([mk, cnt]) => {
+        const sub = ALL_QUESTIONS.filter((q) => q.mang === mk && filterFn(q));
+        const subFb = fallbackAll.filter((q) => q.mang === mk);
+        part.push(...pickExamPool(sub, cnt, usedIds, subFb));
+      });
+      if (part.length < targetLen) {
+        part.push(...pickExamPool(ALL_QUESTIONS.filter(filterFn), targetLen - part.length, usedIds, fallbackAll));
+      }
+      return part.slice(0, targetLen);
+    };
+
+    const partA = buildSection(cfg.quotasA, cfg.aPool, 10, allMc);
+    const partB = buildSection(cfg.quotasB, cfg.bPool, 10, allMc);
+    const partC = buildSection(cfg.quotasC, cfg.cPool, 5, allOpen);
+    const qs = [...partA, ...partB, ...partC];
+
     startSession({
       mode: 'exam',
-      title: `🏆 Thi Thử VTMO (${qs.length} câu)`,
+      title: cfg.title,
       backTarget: 'home',
       questions: qs,
-      examLimitSec: count * 90
+      examLimitSec: 90 * 60,
+      vtmoScoring: true
     });
+  }
+
+  function startMockExam() {
+    startVTMOExam('standard');
   }
 
   function getWeakOrSlowQuestions() {
@@ -373,7 +488,7 @@
     });
   }
 
-  function startSession({ mode, title, backTarget, questions, examLimitSec = 0 }) {
+  function startSession({ mode, title, backTarget, questions, examLimitSec = 0, vtmoScoring = false }) {
     if (!questions || !questions.length) {
       alert('Không có câu hỏi phù hợp.');
       return;
@@ -398,6 +513,8 @@
       qStartTs: Date.now(),
       sessionStartTs: Date.now(),
       examLimitSec,
+      vtmoScoring: Boolean(vtmoScoring),
+      reviewFilter: 'all',
       timerId: null,
       scratchVisible: window.innerWidth >= 960,
       notesByQ: {}
@@ -517,6 +634,17 @@
 
     document.getElementById('q-badge-num').textContent = `Câu ${session.idx + 1}`;
     document.getElementById('q-badge-src').textContent = q.source || '';
+    const partPill = document.getElementById('vtmo-part-pill');
+    if (partPill) {
+      if (session.vtmoScoring) {
+        partPill.style.display = 'inline-block';
+        if (session.idx < 10) partPill.textContent = 'Phần A • Câu 1–10 (+3đ đúng / −1đ sai)';
+        else if (session.idx < 20) partPill.textContent = 'Phần B • Câu 11–20 (+4đ đúng / −1đ sai)';
+        else partPill.textContent = 'Phần C • Câu 21–25 (+6đ đúng / 0đ sai)';
+      } else {
+        partPill.style.display = 'none';
+      }
+    }
 
     renderQuestionText();
 
@@ -612,11 +740,14 @@
       openWrap.appendChild(row);
     }
 
+    const btnPrev = document.getElementById('btn-prev');
     const btnSubmit = document.getElementById('btn-submit');
     const btnNext = document.getElementById('btn-next');
     const btnSkip = document.getElementById('btn-skip');
     const btnFinishExam = document.getElementById('btn-finish-exam');
     const expBox = document.getElementById('explanation-box');
+
+    if (btnPrev) btnPrev.style.display = session.idx > 0 ? 'inline-flex' : 'none';
 
     if (isExam) {
       btnSubmit.style.display = 'none';
@@ -720,8 +851,15 @@
 
   function selectMCOption(i) {
     if (session.submitted[session.idx]) return;
-    session.answers[session.idx] = i;
-    document.querySelectorAll('#options-list .option-btn').forEach((btn, idx) => btn.classList.toggle('selected', idx === i));
+    if (session.mode === 'exam' && session.answers[session.idx] === i) {
+      session.answers[session.idx] = null;
+    } else {
+      session.answers[session.idx] = i;
+    }
+    const sel = session.answers[session.idx];
+    document.querySelectorAll('#options-list .option-btn').forEach((btn, idx) => btn.classList.toggle('selected', idx === sel));
+    const dots = document.querySelectorAll('#q-nav-strip .q-nav-dot');
+    if (dots[session.idx]) dots[session.idx].classList.toggle('answered', sel !== null);
   }
 
   function normalizeAns(v) {
@@ -760,15 +898,36 @@
     session.submitted[session.idx] = true;
     const isOk = evaluateQuestion(session.idx);
     session.correctness[session.idx] = isOk;
-    saveQuestionStats(q, isOk, session.timesSec[session.idx]);
+    saveQuestionStats(q, isOk, session.timesSec[session.idx], session.answers[session.idx]);
     renderQuestion();
   }
 
-  function saveQuestionStats(q, isOk, sec) {
+  function cloneAns(ans) {
+    return Array.isArray(ans) ? [...ans] : ans === undefined ? null : ans;
+  }
+
+  function formatUserAns(q, ans) {
+    const labels = ['A', 'B', 'C', 'D', 'E'];
+    if (ans === null || ans === undefined) return 'Chưa trả lời';
+    if (q.type === 'mc') return q.options[ans] !== undefined ? `${labels[ans]}. ${q.options[ans]}` : 'Chưa trả lời';
+    if (q.type === 'open_multi') {
+      return Array.isArray(ans) && ans.some((x) => String(x || '').trim()) ? ans.join(' | ') : 'Chưa trả lời';
+    }
+    return String(ans).trim() ? String(ans) : 'Chưa trả lời';
+  }
+
+  function formatCorrectAns(q) {
+    const labels = ['A', 'B', 'C', 'D', 'E'];
+    if (q.type === 'mc') return `${labels[q.answer]}. ${q.options[q.answer]}`;
+    if (q.type === 'open_multi') return q.inputs.map((inp) => inp.answer).join(' | ');
+    return String(q.answer);
+  }
+
+  function saveQuestionStats(q, isOk, sec, rawAns) {
     store.attempts += 1;
     if (isOk) store.correct += 1;
     store.totalTimeSec += sec;
-    const prev = store.byQ[q.id] || { attempts: 0, correct: 0, lastCorrect: false, bestSec: 99999, lastSec: 0 };
+    const prev = store.byQ[q.id] || { attempts: 0, correct: 0, lastCorrect: false, bestSec: 99999, lastSec: 0, lastAns: null };
     prev.attempts += 1;
     if (isOk) {
       prev.correct += 1;
@@ -776,6 +935,7 @@
     }
     prev.lastCorrect = isOk;
     prev.lastSec = sec;
+    if (rawAns !== undefined) prev.lastAns = cloneAns(rawAns);
     store.byQ[q.id] = prev;
     saveStore();
   }
@@ -799,6 +959,14 @@
     session.submitted[session.idx] = true;
     session.correctness[session.idx] = null;
     nextQuestion();
+  }
+
+  function prevQuestion() {
+    if (session.idx > 0) {
+      recordCurrentQTime();
+      session.idx -= 1;
+      renderQuestion();
+    }
   }
 
   function nextQuestion() {
@@ -847,7 +1015,7 @@
         if (hasAns) {
           const ok = evaluateQuestion(i);
           session.correctness[i] = ok;
-          saveQuestionStats(q, ok, session.timesSec[i] || 1);
+          saveQuestionStats(q, ok, session.timesSec[i] || 1, ans);
         } else {
           session.correctness[i] = null;
         }
@@ -877,6 +1045,7 @@
     stopTimer();
     document.getElementById('top-timer').style.display = 'none';
     if (typeof session.backTarget === 'function') session.backTarget();
+    else if (session.backTarget === 'analytics') openAnalytics();
     else renderHome();
   }
 
@@ -884,6 +1053,8 @@
     closeExitModal();
     finishSession(true);
   }
+
+  let lastResultIsPartial = false;
 
   // ==================== SESSION EVALUATION ENGINE ====================
   function buildSessionEvaluation(isPartial) {
@@ -896,6 +1067,11 @@
     let correct = 0, wrong = 0, skipped = 0, fastCount = 0, independentCount = 0, hintCount = 0;
     let sumTime = 0, answered = 0;
     const bySub = new Map();
+    const items = [];
+
+    let ptsA = 0, maxA = 0, okA = 0, wrongA = 0;
+    let ptsB = 0, maxB = 0, okB = 0, wrongB = 0;
+    let ptsC = 0, maxC = 0, okC = 0, wrongC = 0;
 
     indices.forEach((i) => {
       const q = session.questions[i];
@@ -903,6 +1079,25 @@
       const sec = session.timesSec[i] || 0;
       const target = q.targetSec || 60;
       const sub = q.subtopic || 'Tổng hợp';
+      const secLetter = session.vtmoScoring ? (i < 10 ? 'A' : i < 20 ? 'B' : 'C') : '';
+
+      items.push({ id: q.id, ans: cloneAns(session.answers[i]), ok: c, sec: secLetter });
+
+      if (session.vtmoScoring) {
+        if (i < 10) {
+          maxA += 3;
+          if (c === true) { ptsA += 3; okA++; }
+          else if (c === false) { ptsA -= 1; wrongA++; }
+        } else if (i < 20) {
+          maxB += 4;
+          if (c === true) { ptsB += 4; okB++; }
+          else if (c === false) { ptsB -= 1; wrongB++; }
+        } else {
+          maxC += 6;
+          if (c === true) { ptsC += 6; okC++; }
+          else if (c === false) { wrongC++; }
+        }
+      }
 
       if (!bySub.has(sub)) bySub.set(sub, { ok: 0, total: 0, fast: 0, time: 0, targetSum: 0 });
       const st = bySub.get(sub);
@@ -956,8 +1151,28 @@
       else if (acc < 0.7 || avgT > avgTarget * 1.2) weaknesses.push(`${sub} (${st.ok}/${st.total} đúng, ~${Math.round(avgT)}s)`);
     });
 
+    let vtmo = null;
+    if (session.vtmoScoring) {
+      const totalPts = ptsA + ptsB + ptsC;
+      const maxPts = maxA + maxB + maxC;
+      const pct100 = maxPts > 0 ? (totalPts / maxPts) * 100 : 0;
+      let medal = '📘 Cần rèn thêm tốc độ';
+      if (pct100 >= 80) medal = '🥇 Mục tiêu Huy chương Vàng';
+      else if (pct100 >= 65) medal = '🥈 Mục tiêu Huy chương Bạc';
+      else if (pct100 >= 50) medal = '🥉 Mục tiêu Huy chương Đồng';
+      vtmo = {
+        ptsA, maxA, okA, wrongA,
+        ptsB, maxB, okB, wrongB,
+        ptsC, maxC, okC, wrongC,
+        penalty: wrongA + wrongB,
+        totalPts, maxPts, medal
+      };
+    }
+
     let autoSummary = '';
-    if (answered === 0) {
+    if (vtmo) {
+      autoSummary = `Điểm chuẩn VTMO: ${vtmo.totalPts}/${vtmo.maxPts}đ (${vtmo.medal}, trừ ${vtmo.penalty}đ câu trắc nghiệm sai). Lucas hãy lọc "✅ Chỉ xem câu sai" bên dưới để rút kinh nghiệm tránh mất điểm −1đ!`;
+    } else if (answered === 0) {
       autoSummary = 'Chưa có câu nào được trả lời.';
     } else if (accuracyPct >= 80 && fastRatio >= 0.65) {
       autoSummary = `Buổi học rất hiệu quả! Lucas làm đúng ${correct}/${answered} câu (${accuracyPct}%) với tốc độ nhanh (${avgSecPerQ}s/câu). Tiếp tục duy trì nhịp độ này và thử Thi Thử Tổng Hợp.`;
@@ -990,6 +1205,8 @@
       autoSummary,
       speedGrade,
       accGrade,
+      vtmo,
+      items,
       stars: 0,
       focusLevel: '',
       parentNote: ''
@@ -999,9 +1216,12 @@
   function finishSession(isPartial) {
     stopTimer();
     document.getElementById('top-timer').style.display = 'none';
+    lastResultIsPartial = isPartial;
+    session.reviewFilter = 'all';
 
     const ev = buildSessionEvaluation(isPartial);
-    if (ev && ev.answered > 0) {
+    const hasLog = ev && (ev.answered > 0 || ev.vtmo);
+    if (hasLog) {
       store.sessions.unshift(ev);
       if (store.sessions.length > 100) store.sessions = store.sessions.slice(0, 100);
       saveStore();
@@ -1018,13 +1238,36 @@
     const pct = ev ? ev.accuracyPct : 0;
 
     let emoji = '💪', msg = 'Lucas cố gắng thêm một chút nhé!';
-    if (pct >= 90) { emoji = '🏆'; msg = 'Quá xuất sắc! Phong độ đỉnh cao!'; }
+    if (ev?.vtmo) {
+      emoji = ev.vtmo.totalPts >= 80 ? '🥇' : ev.vtmo.totalPts >= 65 ? '🥈' : ev.vtmo.totalPts >= 50 ? '🥉' : '📘';
+      msg = `${ev.vtmo.medal} — Đạt ${ev.vtmo.totalPts} / ${ev.vtmo.maxPts} điểm VTMO`;
+    } else if (pct >= 90) { emoji = '🏆'; msg = 'Quá xuất sắc! Phong độ đỉnh cao!'; }
     else if (pct >= 70) { emoji = '🌟'; msg = 'Làm tốt lắm Lucas! Tiếp tục rèn tốc độ nào!'; }
     else if (pct >= 50) { emoji = '👍'; msg = 'Khá tốt! Ôn lại các câu sai/chậm để bứt phá nhé!'; }
 
     document.getElementById('res-emoji').textContent = emoji;
     document.getElementById('res-title').textContent = msg;
-    document.getElementById('res-score').textContent = `${correct} / ${total} (${pct}%)`;
+    document.getElementById('res-score').textContent = ev?.vtmo
+      ? `${ev.vtmo.totalPts} / ${ev.vtmo.maxPts} điểm`
+      : `${correct} / ${total} (${pct}%)`;
+
+    const breakdownEl = document.getElementById('res-vtmo-breakdown');
+    if (breakdownEl) {
+      if (ev?.vtmo) {
+        const v = ev.vtmo;
+        breakdownEl.innerHTML = `
+          <div class="vtmo-score-banner">
+            <div class="vtmo-part-stat">Phần A (+3/−1)<b>${v.ptsA}/${v.maxA}đ</b><span>${v.okA} đúng • ${v.wrongA} sai</span></div>
+            <div class="vtmo-part-stat">Phần B (+4/−1)<b>${v.ptsB}/${v.maxB}đ</b><span>${v.okB} đúng • ${v.wrongB} sai</span></div>
+            <div class="vtmo-part-stat">Phần C (+6/0)<b>${v.ptsC}/${v.maxC}đ</b><span>${v.okC} đúng • ${v.wrongC} sai</span></div>
+            <div class="vtmo-part-stat">Điểm trừ MC<b>−${v.penalty}đ</b><span>Tổng ${v.totalPts}/${v.maxPts}đ</span></div>
+          </div>
+        `;
+      } else {
+        breakdownEl.innerHTML = '';
+      }
+    }
+
     document.getElementById('res-time-summary').textContent = ev
       ? `Thời gian: ${formatSec(ev.totalTimeSec)} • Trung bình: ${ev.avgSecPerQ}s/câu • Đã ghi nhận vào Nhật ký học!`
       : '';
@@ -1157,13 +1400,92 @@
     });
   }
 
+  function setReviewFilter(filter) {
+    if (!session) return;
+    session.reviewFilter = filter;
+    renderReviewList(lastResultIsPartial);
+  }
+
+  function retrySingleQuestion(qid) {
+    const q = QUESTION_BY_ID.get(qid);
+    if (!q) return;
+    startSession({
+      mode: 'drill',
+      title: `🔄 Làm lại: ${q.source || q.id}`,
+      backTarget: 'analytics',
+      questions: [q]
+    });
+  }
+
+  function retryCurrentWrong() {
+    if (!session) return;
+    const wrongQs = session.questions.filter((_, i) => session.correctness[i] === false);
+    if (!wrongQs.length) {
+      alert('Không có câu sai nào trong buổi này!');
+      return;
+    }
+    startSession({
+      mode: 'drill',
+      title: `🎯 Làm lại ${wrongQs.length} câu sai`,
+      backTarget: 'home',
+      questions: wrongQs
+    });
+  }
+
+  function retrySessionWrong(sessionId) {
+    const s = findSession(sessionId);
+    if (!s || !Array.isArray(s.items)) return;
+    const wrongQs = s.items.filter((it) => it.ok === false).map((it) => QUESTION_BY_ID.get(it.id)).filter(Boolean);
+    if (!wrongQs.length) {
+      alert('Buổi này không còn câu sai nào!');
+      return;
+    }
+    startSession({
+      mode: 'drill',
+      title: `🎯 Làm lại câu sai • ${s.dateLabel}`,
+      backTarget: 'analytics',
+      questions: wrongQs
+    });
+  }
+
   function renderReviewList(isPartial) {
-    const container = document.getElementById('review-list');
-    container.innerHTML = '';
-    const labels = ['A', 'B', 'C', 'D', 'E'];
+    const filter = session.reviewFilter || 'all';
+    const visibleItems = [];
+    let allCount = 0, wrongCount = 0, skipCount = 0, okCount = 0;
 
     session.questions.forEach((q, i) => {
       if (isPartial && !session.submitted[i]) return;
+      allCount++;
+      const c = session.correctness[i];
+      if (c === false) wrongCount++;
+      else if (c === null) skipCount++;
+      else if (c === true) okCount++;
+
+      if (filter === 'wrong' && c !== false) return;
+      if (filter === 'skip' && c !== null) return;
+      if (filter === 'ok' && c !== true) return;
+      visibleItems.push({ q, i });
+    });
+
+    const bar = document.getElementById('review-filter-bar');
+    if (bar) {
+      bar.innerHTML = `
+        <button class="filter-chip ${filter === 'all' ? 'active' : ''}" onclick="VTMOApp.setReviewFilter('all')">Tất cả (${allCount})</button>
+        <button class="filter-chip wrong-chip ${filter === 'wrong' ? 'active' : ''}" onclick="VTMOApp.setReviewFilter('wrong')">❌ Chỉ xem câu sai (${wrongCount})</button>
+        <button class="filter-chip ${filter === 'skip' ? 'active' : ''}" onclick="VTMOApp.setReviewFilter('skip')">⏭ Bỏ qua (${skipCount})</button>
+        <button class="filter-chip ${filter === 'ok' ? 'active' : ''}" onclick="VTMOApp.setReviewFilter('ok')">✅ Làm đúng (${okCount})</button>
+        ${wrongCount > 0 ? `<button class="btn btn-primary" style="min-height:34px; padding:6px 14px; font-size:13px; margin-left:auto;" onclick="VTMOApp.retryCurrentWrong()">🎯 Làm lại ${wrongCount} câu sai ngay</button>` : ''}
+      `;
+    }
+
+    const container = document.getElementById('review-list');
+    container.innerHTML = '';
+    if (!visibleItems.length) {
+      container.innerHTML = '<div class="theory-card"><p>Không có câu nào trong bộ lọc này!</p></div>';
+      return;
+    }
+
+    visibleItems.forEach(({ q, i }) => {
       const c = session.correctness[i];
       const sec = session.timesSec[i];
       const target = q.targetSec || 60;
@@ -1171,34 +1493,30 @@
       const statusText = c === true ? '✅ Đúng' : c === false ? '❌ Sai' : '⏭ Bỏ qua';
       const speedCls = sec <= target ? 'fast' : sec <= target * 1.3 ? 'medium' : 'slow';
       const speedLabel = sec <= target ? `⚡ Nhanh (${sec}s/${target}s)` : `🐢 Chậm (${sec}s/${target}s)`;
-
-      let userStr = 'Chưa trả lời';
-      if (session.answers[i] !== null) {
-        if (q.type === 'mc') userStr = `${labels[session.answers[i]]}. ${q.options[session.answers[i]]}`;
-        else if (q.type === 'open_multi') userStr = session.answers[i].join(' | ');
-        else userStr = session.answers[i];
-      }
-      const ansStr = q.type === 'mc'
-        ? `${labels[q.answer]}. ${q.options[q.answer]}`
-        : q.type === 'open_multi'
-          ? q.inputs.map((inp) => inp.answer).join(' | ')
-          : q.answer;
+      const userStr = formatUserAns(q, session.answers[i]);
+      const ansStr = formatCorrectAns(q);
+      const partTag = session.vtmoScoring ? ` • Phần ${i < 10 ? 'A (+3/−1)' : i < 20 ? 'B (+4/−1)' : 'C (+6/0)'}` : '';
 
       const card = document.createElement('div');
       card.className = `review-card ${cls}`;
       card.innerHTML = `
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
-          <span style="font-weight:800; font-size:14px;">${statusText} • Câu ${i + 1} (${escHtml(q.source)})</span>
+          <span style="font-weight:800; font-size:14px;">${statusText} • Câu ${i + 1}${partTag} (${escHtml(q.source)})</span>
           <span class="speed-pill ${speedCls}">${speedLabel}</span>
         </div>
         <div style="font-size:15px; margin-bottom:8px; white-space:pre-wrap;">${escHtml(q.text)}</div>
+        ${q.diagram ? `<div class="diagram-box" style="margin:8px 0; display:flex;">${renderDiagram(q.diagram)}</div>` : ''}
         <div style="font-size:13.5px; color:var(--text-muted); margin-bottom:8px;">
-          <b>Lucas chọn:</b> ${escHtml(userStr)} &nbsp;|&nbsp; <b>Đáp án đúng:</b> <span style="color:var(--success); font-weight:800;">${escHtml(ansStr)}</span>
+          <b>Lucas chọn:</b> <span style="color:${c === false ? 'var(--danger)' : 'inherit'}; font-weight:700;">${escHtml(userStr)}</span> &nbsp;|&nbsp;
+          <b>Đáp án đúng:</b> <span style="color:var(--success); font-weight:800;">${escHtml(ansStr)}</span>
         </div>
-        <details>
-          <summary style="cursor:pointer; font-weight:700; font-size:13px; color:var(--primary);">Xem giải thích chi tiết</summary>
-          <div style="margin-top:8px; padding:10px 12px; background:#f8fafc; border-radius:8px; font-size:13.5px; white-space:pre-wrap; line-height:1.6;">${escHtml(q.explanation)}</div>
-        </details>
+        <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; justify-content:space-between;">
+          <details style="flex:1; min-width:220px;">
+            <summary style="cursor:pointer; font-weight:700; font-size:13px; color:var(--primary);">Xem giải thích chi tiết</summary>
+            <div style="margin-top:8px; padding:10px 12px; background:#f8fafc; border-radius:8px; font-size:13.5px; white-space:pre-wrap; line-height:1.6;">${escHtml(q.explanation)}</div>
+          </details>
+          ${c !== true ? `<button class="btn btn-outline" style="min-height:34px; padding:5px 12px; font-size:12.5px;" onclick="VTMOApp.retrySingleQuestion('${q.id}')">🔄 Làm lại câu này</button>` : ''}
+        </div>
       `;
       container.appendChild(card);
     });
@@ -1210,7 +1528,8 @@
       title: session.title,
       backTarget: session.backTarget,
       questions: session.questions,
-      examLimitSec: session.examLimitSec
+      examLimitSec: session.examLimitSec,
+      vtmoScoring: session.vtmoScoring
     });
   }
 
@@ -1226,7 +1545,7 @@
       const tried = qs.filter((q) => store.byQ[q.id]);
       const ok = qs.filter((q) => store.byQ[q.id]?.lastCorrect);
       const avg = computeAvgSec(qs);
-      const targetAvg = Math.round(qs.reduce((s, q) => s + (q.targetSec || 60), 0) / qs.length);
+      const targetAvg = Math.round(qs.reduce((s, q) => s + (q.targetSec || 60), 0) / (qs.length || 1));
       const tr = document.createElement('tr');
       tr.innerHTML = `
         <td><b>${m.icon} ${escHtml(m.name)}</b></td>
@@ -1239,6 +1558,7 @@
 
     renderSessionChart();
     renderSessionHistory();
+    enhanceHistoryCards();
     loadGistInputs();
 
     const slowWrap = document.getElementById('analytics-weak-list');
@@ -1249,18 +1569,109 @@
       slowWrap.innerHTML = weak.map((q) => {
         const rec = store.byQ[q.id];
         const status = !rec.lastCorrect ? '<span class="speed-pill slow">❌ Làm sai</span>' : `<span class="speed-pill medium">🐢 Chậm (${rec.lastSec}s / ${q.targetSec}s)</span>`;
+        const hasPrevAns = rec.lastAns !== undefined && rec.lastAns !== null;
         return `
           <div class="review-card ${rec.lastCorrect ? 'skip' : 'bad'}">
             <div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
               <b>${escHtml(q.source)} — ${escHtml(q.subtopic)}</b>
               ${status}
             </div>
-            <div style="font-size:14px; color:var(--text-muted);">${escHtml(q.text.slice(0, 140))}${q.text.length > 140 ? '...' : ''}</div>
+            <div style="font-size:14.5px; color:var(--text); margin-bottom:8px; white-space:pre-wrap;">${escHtml(q.text)}</div>
+            ${q.diagram ? `<div class="diagram-box" style="margin:8px 0; display:flex;">${renderDiagram(q.diagram)}</div>` : ''}
+            <div style="font-size:13.5px; color:var(--text-muted); margin-bottom:8px;">
+              ${hasPrevAns ? `<b>Lần trước Lucas chọn:</b> <span style="color:${!rec.lastCorrect ? 'var(--danger)' : 'inherit'}; font-weight:700;">${escHtml(formatUserAns(q, rec.lastAns))}</span> &nbsp;|&nbsp; ` : ''}
+              <b>Đáp án đúng:</b> <span style="color:var(--success); font-weight:800;">${escHtml(formatCorrectAns(q))}</span>
+            </div>
+            <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; justify-content:space-between;">
+              <details style="flex:1; min-width:220px;">
+                <summary style="cursor:pointer; font-weight:700; font-size:13px; color:var(--primary);">Xem giải thích chi tiết</summary>
+                <div style="margin-top:8px; padding:10px 12px; background:#f8fafc; border-radius:8px; font-size:13.5px; white-space:pre-wrap; line-height:1.6;">${escHtml(q.explanation)}</div>
+              </details>
+              <button class="btn btn-outline" style="min-height:34px; padding:5px 12px; font-size:12.5px;" onclick="VTMOApp.retrySingleQuestion('${q.id}')">🔄 Làm lại câu này</button>
+            </div>
           </div>
         `;
       }).join('');
     }
     showScreen('screen-analytics');
+  }
+
+  function enhanceHistoryCards() {
+    const wrap = document.getElementById('session-history-list');
+    if (!wrap) return;
+    const cards = wrap.querySelectorAll('.session-log-item');
+    cards.forEach((card, idx) => {
+      if (card.dataset.enhanced === '1') return;
+      card.dataset.enhanced = '1';
+      const s = store.sessions[idx];
+      if (!s) return;
+
+      if (s.vtmo) {
+        const badges = card.querySelector('.eval-badges');
+        if (badges) {
+          const pill = document.createElement('span');
+          pill.className = 'eval-pill info';
+          pill.textContent = `${s.vtmo.totalPts}/${s.vtmo.maxPts}đ VTMO`;
+          badges.prepend(pill);
+        }
+      }
+
+      if (!Array.isArray(s.items) || !s.items.length) return;
+      const wrongCount = s.items.filter((it) => it.ok === false).length;
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex; gap:8px; flex-wrap:wrap; margin:8px 0 6px;';
+      row.innerHTML = `
+        <button type="button" class="btn btn-outline" style="min-height:34px; padding:5px 12px; font-size:13px;" onclick="VTMOApp.toggleHistoryDetails('${s.id}')">👁️ Xem lại từng câu (${s.items.length})</button>
+        ${wrongCount > 0 ? `<button type="button" class="btn btn-primary" style="min-height:34px; padding:5px 12px; font-size:13px;" onclick="VTMOApp.retrySessionWrong('${s.id}')">🔄 Làm lại ${wrongCount} câu sai</button>` : ''}
+      `;
+      const drawer = document.createElement('div');
+      drawer.className = 'session-detail-drawer';
+      drawer.id = `hist-detail-${s.id}`;
+      drawer.style.display = 'none';
+      card.appendChild(row);
+      card.appendChild(drawer);
+    });
+  }
+
+  function toggleHistoryDetails(sessionId) {
+    const drawer = document.getElementById(`hist-detail-${sessionId}`);
+    const s = findSession(sessionId);
+    if (!drawer || !s || !Array.isArray(s.items)) return;
+    const opening = drawer.style.display === 'none';
+    drawer.style.display = opening ? 'flex' : 'none';
+    if (!opening || drawer.dataset.loaded === '1') return;
+    drawer.dataset.loaded = '1';
+
+    const wrongItems = s.items.filter((it) => it.ok === false);
+    const renderItems = s.items.map((it, idx) => {
+      const q = QUESTION_BY_ID.get(it.id);
+      if (!q) return '';
+      const cls = it.ok === true ? 'ok' : it.ok === false ? 'bad' : 'skip';
+      const status = it.ok === true ? '✅ Đúng' : it.ok === false ? '❌ Sai' : '⏭ Bỏ qua';
+      const secTag = it.sec ? ` • Phần ${it.sec}` : '';
+      return `
+        <div class="review-card ${cls}" style="margin-bottom:0;">
+          <div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
+            <b>${status} • Câu ${idx + 1}${secTag} (${escHtml(q.source)})</b>
+            ${it.ok !== true ? `<button class="btn btn-outline" style="min-height:30px; padding:3px 10px; font-size:12px;" onclick="VTMOApp.retrySingleQuestion('${q.id}')">🔄 Làm lại</button>` : ''}
+          </div>
+          <div style="font-size:14px; margin-bottom:6px; white-space:pre-wrap;">${escHtml(q.text)}</div>
+          ${q.diagram ? `<div class="diagram-box" style="margin:6px 0; display:flex;">${renderDiagram(q.diagram)}</div>` : ''}
+          <div style="font-size:13px; color:var(--text-muted); margin-bottom:6px;">
+            <b>Lucas chọn:</b> <span style="color:${it.ok === false ? 'var(--danger)' : 'inherit'}; font-weight:700;">${escHtml(formatUserAns(q, it.ans))}</span> &nbsp;|&nbsp;
+            <b>Đáp án đúng:</b> <span style="color:var(--success); font-weight:800;">${escHtml(formatCorrectAns(q))}</span>
+          </div>
+          <details>
+            <summary style="cursor:pointer; font-weight:700; font-size:12.5px; color:var(--primary);">Xem giải thích</summary>
+            <div style="margin-top:6px; padding:8px 10px; background:#f8fafc; border-radius:8px; font-size:13px; white-space:pre-wrap;">${escHtml(q.explanation)}</div>
+          </details>
+        </div>
+      `;
+    }).join('');
+
+    drawer.innerHTML = (wrongItems.length
+      ? `<div style="font-size:13px; font-weight:800; color:var(--danger);">Có ${wrongItems.length} câu làm sai trong buổi này (tô viền đỏ bên dưới):</div>`
+      : '<div style="font-size:13px; font-weight:800; color:var(--success);">Không có câu nào bị làm sai trong buổi này!</div>') + renderItems;
   }
 
   function renderSessionChart() {
@@ -1392,7 +1803,8 @@
           correct: Math.max(a.correct || 0, b.correct || 0),
           lastCorrect: a.lastCorrect || b.lastCorrect,
           bestSec: Math.min(a.bestSec || 99999, b.bestSec || 99999),
-          lastSec: Math.min(a.lastSec || 99999, b.lastSec || 99999)
+          lastSec: Math.min(a.lastSec || 99999, b.lastSec || 99999),
+          lastAns: a.lastAns !== undefined && a.lastAns !== null ? a.lastAns : (b.lastAns !== undefined ? b.lastAns : null)
         };
       }
     });
@@ -1711,15 +2123,29 @@
       case 'snakeOddTable': return renderSnakeOddTable();
       case 'ribbon16': return renderRibbon16();
       case 'bwBoxes': return renderBwBoxes();
+      case 'svg': return renderSvgDiagram(d);
+      case 'analogClock': return renderAnalogClocks(d);
+      case 'tableGrid': return renderTableGrid(d);
+      case 'polyomino': return renderPolyomino(d);
+      case 'kenken': return renderKenken();
+      case 'barChart': return renderBarChart(d);
+      case 'scales': return renderScales(d);
+      case 'braille': return renderBraille();
       default: return '';
     }
   }
 
   function renderCryptarithm(d) {
     const parsed = d.rows.map((raw) => {
-      const trimmed = raw.trim();
+      if (Array.isArray(raw)) {
+        const arr = raw.map((x) => String(x || '').trim());
+        const first = arr[0] || '';
+        if (/^[+\-−×÷]$/.test(first)) return { op: first, chars: arr.slice(1) };
+        return { op: '', chars: arr };
+      }
+      const trimmed = String(raw || '').trim();
       let op = '', rest = trimmed;
-      if (/^[+\-×]/.test(trimmed)) { op = trimmed[0]; rest = trimmed.slice(1).trim(); }
+      if (/^[+\-−×÷]/.test(trimmed)) { op = trimmed[0]; rest = trimmed.slice(1).trim(); }
       return { op, chars: rest.split(/\s+/) };
     });
     const maxCols = Math.max(...parsed.map((p) => p.chars.length)) + 1;
@@ -1733,6 +2159,175 @@
       html += '</tr>';
     });
     return html + '</table>';
+  }
+
+  function renderSvgDiagram(d) {
+    return `<div class="diag-wrap">${d.title ? `<div class="diag-title">${escHtml(d.title)}</div>` : ''}<svg class="vtmo-svg" viewBox="${escHtml(d.viewBox || '0 0 360 160')}" role="img" aria-label="${escHtml(d.title || 'Minh họa')}">${d.body || ''}</svg>${d.caption ? `<div class="diag-cap">${escHtml(d.caption)}</div>` : ''}</div>`;
+  }
+
+  function renderAnalogClocks(d) {
+    const clocks = d.clocks || [];
+    return `<div style="display:flex; flex-wrap:wrap; gap:18px; justify-content:center; align-items:flex-start;">` + clocks.map((ck) => {
+      const cx = 64, cy = 64, r = 52;
+      const mDegRaw = (ck.minute || 0) * 6;
+      const hDegRaw = ((ck.hour % 12) + (ck.minute || 0) / 60) * 30;
+      const mDeg = ck.mirror ? 360 - mDegRaw : mDegRaw;
+      const hDeg = ck.mirror ? 360 - hDegRaw : hDegRaw;
+      const toXY = (deg, len) => {
+        const rad = ((deg - 90) * Math.PI) / 180;
+        return [cx + len * Math.cos(rad), cy + len * Math.sin(rad)];
+      };
+      const [hx, hy] = toXY(hDeg, 26);
+      const [mx, my] = toXY(mDeg, 40);
+      let ticks = '';
+      for (let k = 1; k <= 12; k++) {
+        const [x1, y1] = toXY(k * 30, r - 6);
+        const [x2, y2] = toXY(k * 30, r - 1);
+        ticks += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="#334155" stroke-width="2"/>`;
+        if (ck.showNumbers) {
+          const [nx, ny] = toXY(k * 30, r - 14);
+          ticks += `<text x="${nx.toFixed(1)}" y="${(ny + 4).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="800" fill="#1e293b">${k}</text>`;
+        }
+      }
+      const axis = ck.verticalAxis ? `<line x1="${cx}" y1="${cy - r - 6}" x2="${cx}" y2="${cy + r + 6}" stroke="#dc2626" stroke-width="1.6" stroke-dasharray="4 3"/>` : '';
+      return `<div class="diag-wrap" style="width:auto;"><svg width="132" height="132" viewBox="0 0 128 128"><circle cx="${cx}" cy="${cy}" r="${r}" fill="#fff" stroke="#0f172a" stroke-width="2.5"/>${ticks}${axis}<line x1="${cx}" y1="${cy}" x2="${hx.toFixed(1)}" y2="${hy.toFixed(1)}" stroke="#0f172a" stroke-width="4" stroke-linecap="round"/><line x1="${cx}" y1="${cy}" x2="${mx.toFixed(1)}" y2="${my.toFixed(1)}" stroke="#1d4ed8" stroke-width="2.5" stroke-linecap="round"/><circle cx="${cx}" cy="${cy}" r="3.5" fill="#0f172a"/></svg>${ck.label ? `<div class="diag-cap" style="font-weight:700; color:#1e293b;">${escHtml(ck.label)}</div>` : ''}</div>`;
+    }).join('') + '</div>';
+  }
+
+  function renderTableGrid(d) {
+    let html = '<table class="magic-grid">';
+    if (d.headers?.length) {
+      html += '<tr>' + d.headers.map((h) => `<td class="sum-cell" style="padding:7px 10px; font-size:13px;">${escHtml(h)}</td>`).join('') + '</tr>';
+    }
+    (d.rows || []).forEach((row) => {
+      html += '<tr>' + row.map((c) => {
+        const cls = String(c).trim() === '?' ? ' class="x-cell"' : '';
+        return `<td${cls} style="padding:7px 10px; width:auto; min-width:44px;">${escHtml(c)}</td>`;
+      }).join('') + '</tr>';
+    });
+    return html + '</table>';
+  }
+
+  function renderPolyomino(d) {
+    const cs = d.cellSize || 32;
+    const cells = d.gridAll
+      ? Array.from({ length: d.rows || 1 }, (_, r) => Array.from({ length: d.cols || 1 }, (_, c) => [r, c])).flat()
+      : (d.cells || []);
+    if (!cells.length) return '';
+    const minR = Math.min(...cells.map(([r]) => r));
+    const maxR = Math.max(...cells.map(([r]) => r));
+    const minC = Math.min(...cells.map(([, c]) => c));
+    const maxC = Math.max(...cells.map(([, c]) => c));
+    const pad = 10;
+    const w = (maxC - minC + 1) * cs + pad * 2;
+    const h = (maxR - minR + 1) * cs + pad * 2;
+    const labels = d.labels || {};
+    const rects = cells.map(([r, c]) => {
+      const x = pad + (c - minC) * cs;
+      const y = pad + (r - minR) * cs;
+      const lbl = labels[`${r},${c}`];
+      return `<rect x="${x}" y="${y}" width="${cs}" height="${cs}" fill="#f8fafc" stroke="${escHtml(d.stroke || '#0f172a')}" stroke-width="2"/>` +
+        (lbl !== undefined ? `<text x="${x + cs / 2}" y="${y + cs / 2 + 5}" text-anchor="middle" font-size="${Math.round(cs * 0.42)}" font-weight="800" fill="#1e293b">${escHtml(lbl)}</text>` : '');
+    }).join('');
+    return `<div class="diag-wrap">${d.title ? `<div class="diag-title">${escHtml(d.title)}</div>` : ''}<svg class="vtmo-svg" width="${Math.min(w, 420)}" viewBox="0 0 ${w} ${h}">${rects}</svg>${d.caption ? `<div class="diag-cap">${escHtml(d.caption)}</div>` : ''}</div>`;
+  }
+
+  function renderKenken() {
+    const cages = [
+      [0, 0, 1, 2],
+      [3, 4, 1, 5],
+      [3, 4, 6, 5],
+      [7, 7, 6, 6]
+    ];
+    const clues = { '0,0': '2÷', '0,2': '7+', '1,0': '1−', '1,1': '3−', '1,3': '2−', '2,2': '4×', '3,0': '1−' };
+    let html = '<div class="diag-wrap"><table class="kenken-table">';
+    for (let r = 0; r < 4; r++) {
+      html += '<tr>';
+      for (let c = 0; c < 4; c++) {
+        const id = cages[r][c];
+        const st = [
+          r === 0 || cages[r - 1][c] !== id ? 'border-top:2.5px solid #0f172a;' : '',
+          r === 3 || cages[r + 1][c] !== id ? 'border-bottom:2.5px solid #0f172a;' : '',
+          c === 0 || cages[r][c - 1] !== id ? 'border-left:2.5px solid #0f172a;' : '',
+          c === 3 || cages[r][c + 1] !== id ? 'border-right:2.5px solid #0f172a;' : ''
+        ].join('');
+        const clue = clues[`${r},${c}`] ? `<span class="kenken-clue">${clues[`${r},${c}`]}</span>` : '';
+        const val = r === 0 && c === 3 ? '4' : (r === 2 && c === 1 ? '★' : '');
+        html += `<td style="${st}">${clue}${val}</td>`;
+      }
+      html += '</tr>';
+    }
+    return html + '</table></div>';
+  }
+
+  function renderBarChart(d) {
+    const bars = d.bars || [];
+    const maxU = d.maxUnits || Math.max(...bars.map((b) => b.units), 5);
+    const colW = 68, left = 30, top = 20, chartH = 120;
+    const w = left + bars.length * colW + 20;
+    const h = top + chartH + 34;
+    let body = '';
+    for (let u = 0; u <= maxU; u++) {
+      const y = top + chartH - (u / maxU) * chartH;
+      body += `<line x1="${left}" y1="${y}" x2="${w - 12}" y2="${y}" stroke="${u === 0 ? '#0f172a' : '#cbd5e1'}" stroke-width="${u === 0 ? 2 : 1}" ${u > 0 ? 'stroke-dasharray="4 3"' : ''}/>`;
+    }
+    body += `<line x1="${left}" y1="${top}" x2="${left}" y2="${top + chartH}" stroke="#0f172a" stroke-width="2"/>`;
+    const colors = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6'];
+    bars.forEach((b, i) => {
+      const bh = (b.units / maxU) * chartH;
+      const bx = left + 16 + i * colW;
+      const by = top + chartH - bh;
+      body += `<rect x="${bx}" y="${by}" width="36" height="${bh}" rx="4" fill="${colors[i % colors.length]}" opacity="0.88"/>`;
+      body += `<text x="${bx + 18}" y="${top + chartH + 18}" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1e293b">${escHtml(b.label)}</text>`;
+    });
+    return `<div class="diag-wrap">${d.title ? `<div class="diag-title">${escHtml(d.title)}</div>` : ''}<svg class="vtmo-svg" viewBox="0 0 ${w} ${h}">${body}</svg></div>`;
+  }
+
+  function renderScales(d) {
+    return '<div class="scale-list">' + (d.rows || []).map((r) =>
+      `<div class="scale-row"><span>${escHtml(r.left)}</span><span>⚖️</span><span>${escHtml(r.right)}</span></div>`
+    ).join('') + '</div>';
+  }
+
+  function renderBraille() {
+    const defs = [
+      ['0', [0,1,1,1,0,0]], ['1', [1,0,0,0,0,0]], ['2', [1,0,1,0,0,0]], ['3', [1,1,0,0,0,0]], ['4', [1,1,0,1,0,0]],
+      ['5', [1,0,0,1,0,0]], ['6', [1,1,1,0,0,0]], ['7', [1,1,1,1,0,0]], ['8', [1,0,1,1,0,0]], ['9', [0,1,1,0,0,0]],
+      ['+', [0,0,1,1,1,0]], ['−', [0,0,0,0,1,1]], ['×', [0,0,0,1,1,0]], ['÷', [0,0,1,1,0,0]]
+    ];
+    const drawCell = (ox, oy, bits, mask) => {
+      let out = '';
+      for (let idx = 0; idx < 6; idx++) {
+        const cx = ox + (idx % 2) * 11, cy = oy + Math.floor(idx / 2) * 11;
+        if (mask && mask[idx]) continue;
+        out += `<circle cx="${cx}" cy="${cy}" r="4.2" fill="${bits[idx] ? '#0f172a' : '#fff'}" stroke="#0f172a" stroke-width="1.4"/>`;
+      }
+      return out;
+    };
+    let svg = '<svg class="vtmo-svg" viewBox="0 0 360 190">';
+    defs.slice(0, 10).forEach(([lbl, bits], i) => {
+      const x = 18 + i * 33;
+      svg += drawCell(x, 12, bits) + `<text x="${x + 5.5}" y="52" text-anchor="middle" font-size="12" font-weight="800" fill="#1e293b">${lbl}</text>`;
+    });
+    defs.slice(10).forEach(([lbl, bits], i) => {
+      const x = 18 + i * 33;
+      svg += drawCell(x, 66, bits) + `<text x="${x + 5.5}" y="106" text-anchor="middle" font-size="13" font-weight="800" fill="#1d4ed8">${lbl}</text>`;
+    });
+    const strip = [
+      { lbl: 'A', bits: [1,1,1,0,0,0], mask: [1,1,0,0,0,0] },
+      { lbl: 'P1', bits: [0,0,0,1,1,0], mask: [1,0,1,0,0,0] },
+      { lbl: 'B', bits: [1,0,0,1,0,0], mask: [1,1,0,0,0,0] },
+      { lbl: 'P2', bits: [0,0,1,1,0,0], mask: [1,1,1,0,0,0] },
+      { lbl: 'C', bits: [1,0,0,0,0,0], mask: [1,1,1,0,0,0] },
+      { lbl: 'P3', bits: [0,0,0,0,1,1], mask: [1,1,1,0,1,0] },
+      { lbl: 'D', bits: [1,0,0,1,0,0], mask: [1,1,0,0,0,0] }
+    ];
+    svg += '<path d="M40 132 L68 132 L78 120 L88 134 L106 134 L126 125 L146 136 L175 136 L195 122 L212 142 L265 132 L265 162 L40 162 Z" fill="#fef3c7" stroke="#b45309" stroke-width="1.5"/>';
+    strip.forEach((st, i) => {
+      const x = 52 + i * 31;
+      svg += drawCell(x, 125, st.bits, st.mask) + `<text x="${x + 5.5}" y="178" text-anchor="middle" font-size="11.5" font-weight="800" fill="${st.lbl.startsWith('P') ? '#b45309' : '#0f172a'}">${st.lbl}</text>`;
+    });
+    return `<div class="diag-wrap"><div class="diag-title">Bảng chữ số &amp; phép tính Braille + Mảnh giấy bị rách</div>${svg}</svg></div>`;
   }
 
   function renderGrid(d, isSumGrid) {
@@ -2046,6 +2641,7 @@
     resetStats,
     startCustom,
     startSpeedSprint,
+    startVTMOExam,
     startMockExam,
     startWeakDrill,
     exitQuiz,
@@ -2057,10 +2653,16 @@
     unlockNextStep,
     submitCurrent,
     skipCurrent,
+    prevQuestion,
     nextQuestion,
     toggleFlag,
     finishExam,
     retrySession,
+    setReviewFilter,
+    retrySingleQuestion,
+    retryCurrentWrong,
+    retrySessionWrong,
+    toggleHistoryDetails,
     setSessionStars,
     setSessionFocus,
     saveParentEval,
@@ -2083,5 +2685,9 @@
 
   document.addEventListener('DOMContentLoaded', () => {
     window.VTMOApp.init();
+    const histList = document.getElementById('session-history-list');
+    if (histList && typeof MutationObserver !== 'undefined') {
+      new MutationObserver(() => enhanceHistoryCards()).observe(histList, { childList: true });
+    }
   });
 })();

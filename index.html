@@ -30,14 +30,15 @@
   <main id="screen-home" class="screen active">
     <div class="container">
       <section class="hero-card">
-        <div class="hero-avatar">🚀</div>
+        <div class="hero-avatar">🏆</div>
         <div class="hero-text">
-          <h1>Chào Lucas! Luyện Phân Tích &amp; Tăng Tốc VTMO</h1>
-          <p>Đầy đủ <b>129 bài tập đã kiểm chứng</b> + 26 ví dụ mẫu từ 3 buổi học. Tự động chấm điểm, đo tốc độ từng câu và <b>ghi nhận đánh giá mỗi lần học</b> trên Máy tính &amp; iPad.</p>
+          <h1>Chào Lucas! Ôn Thi &amp; Luyện Tốc Độ VTMO (Lớp 3–4)</h1>
+          <p>Trọn bộ <b>7 mảng (328 bài tập + 56 ví dụ chuẩn)</b> được chắt lọc gọn nhẹ theo đúng ma trận đề <b>VTMO 3 năm gần nhất (2024–2026)</b>. Tự động chấm điểm thang 100 (−1đ khi sai trắc nghiệm), bấm giờ từng câu &amp; lưu nhật ký chi tiết cả những câu làm sai.</p>
         </div>
         <div class="hero-cta-group">
-          <button class="btn btn-primary" onclick="VTMOApp.startMockExam(20)">🏆 Thi Thử VTMO</button>
+          <button class="btn btn-primary" onclick="VTMOApp.startVTMOExam('standard')">🏆 Thi Thử Chuẩn VTMO</button>
           <button class="btn btn-warning" onclick="VTMOApp.startSpeedSprint()">⚡ Tăng Tốc 10 Câu</button>
+          <button class="btn btn-outline" onclick="VTMOApp.startWeakDrill()">🎯 Ôn Câu Sai (<span id="weak-mode-count">0 câu</span>)</button>
         </div>
       </section>
 
@@ -50,7 +51,7 @@
           <span class="stat-lbl">Số buổi học đã ghi nhận</span>
         </div>
         <div class="stat-card">
-          <span class="stat-val" id="stat-done">0/129</span>
+          <span class="stat-val" id="stat-done">0/328</span>
           <span class="stat-lbl">Số câu đã chinh phục</span>
         </div>
         <div class="stat-card">
@@ -63,37 +64,42 @@
         </div>
       </section>
 
-      <!-- Training Modes -->
-      <h2 class="section-heading">🎯 Chế độ rèn luyện cải thiện tốc độ</h2>
-      <section class="modes-grid">
-        <div class="mode-card" onclick="VTMOApp.openMang('mang1')">
-          <div class="mode-icon">🧩</div>
-          <div class="mode-title">Phân Tích Từng Bước</div>
-          <div class="mode-desc">Dùng nút Soi Từ Khóa, Nhận diện dạng &amp; Mở từng bước gợi ý để hết bị "đứng hình".</div>
-          <div class="mode-tag">Chọn mảng bên dưới →</div>
+      <!-- VTMO Official 3-Year Mock Exams -->
+      <h2 class="section-heading">🏆 Thi Thử Chuẩn VTMO (Sát Đề 2024–2026 • 90 Phút • 25 Câu / 100 Điểm)</h2>
+      <div class="exam-rules-bar">
+        <span><b>Phần A (Câu 1–10):</b> Trắc nghiệm cơ bản (+3đ đúng, <b style="color:var(--danger)">−1đ sai</b>, 0đ bỏ)</span>
+        <span><b>Phần B (Câu 11–20):</b> Trắc nghiệm nâng cao (+4đ đúng, <b style="color:var(--danger)">−1đ sai</b>, 0đ bỏ)</span>
+        <span><b>Phần C (Câu 21–25):</b> Điền đáp số (+6đ đúng, <b>0đ nếu sai</b>)</span>
+      </div>
+      <section class="exam-presets-grid">
+        <div class="preset-card" onclick="VTMOApp.startVTMOExam('foundation')">
+          <div class="preset-top"><span class="preset-badge">Đề số 1</span><span>📘 Nền tảng</span></div>
+          <div class="preset-title">Đề VTMO Cơ Bản &amp; Chắc Điểm</div>
+          <div class="preset-desc">Ưu tiên nhận diện nhanh dạng bài từ Mảng 1–7, mục tiêu 60+ điểm.</div>
+          <div class="preset-cta">Bắt đầu thi (90 phút) →</div>
         </div>
-        <div class="mode-card sprint" onclick="VTMOApp.startSpeedSprint()">
-          <div class="mode-icon">⚡</div>
-          <div class="mode-title">Tăng Tốc (Speed Sprint)</div>
-          <div class="mode-desc">10 câu chọn lọc bấm giờ từng câu, tập thói quen đọc nhanh và tính gọn trong 45–90s.</div>
-          <div class="mode-tag">Bắt đầu ngay →</div>
+        <div class="preset-card featured" onclick="VTMOApp.startVTMOExam('standard')">
+          <div class="preset-top"><span class="preset-badge">Đề số 2 • Đề xuất</span><span>🏆 Chuẩn 2024–2026</span></div>
+          <div class="preset-title">Đề Thi Thử Chuẩn VTMO</div>
+          <div class="preset-desc">Phân bổ sát ma trận 3 năm gần nhất: Số học, Tỉ số, Thực tế, Hình học &amp; Logic.</div>
+          <div class="preset-cta">Vào phòng thi ngay →</div>
         </div>
-        <div class="mode-card exam" onclick="VTMOApp.startMockExam(20)">
-          <div class="mode-icon">🏆</div>
-          <div class="mode-title">Thi Thử Tổng Hợp</div>
-          <div class="mode-desc">20 câu trộn đủ 3 mảng trong 30 phút, khóa gợi ý để kiểm tra năng lực thực chiến.</div>
-          <div class="mode-tag">Thi 20 câu / 30 phút →</div>
+        <div class="preset-card" onclick="VTMOApp.startVTMOExam('medal')">
+          <div class="preset-top"><span class="preset-badge">Đề số 3</span><span>🥇 Bứt phá</span></div>
+          <div class="preset-title">Đề Săn Huy Chương Vàng</div>
+          <div class="preset-desc">Tăng tỉ trọng câu phân loại Phần B &amp; 5 câu điền đáp số hay gặp cuối đề.</div>
+          <div class="preset-cta">Thử thách (90 phút) →</div>
         </div>
-        <div class="mode-card weak" onclick="VTMOApp.startWeakDrill()">
-          <div class="mode-icon">🎯</div>
-          <div class="mode-title">Ôn Câu Sai &amp; Làm Chậm</div>
-          <div class="mode-desc">Tự động gom những câu Lucas từng làm sai hoặc vượt quá thời gian chuẩn để luyện lại.</div>
-          <div class="mode-tag" id="weak-mode-count">Chưa có câu sai/chậm</div>
+        <div class="preset-card random" onclick="VTMOApp.startVTMOExam('random')">
+          <div class="preset-top"><span class="preset-badge">Ngẫu nhiên</span><span>🎲 Đề mới</span></div>
+          <div class="preset-title">Tạo Đề 25 Câu Mới</div>
+          <div class="preset-desc">Trộn ngẫu nhiên 20 câu Trắc nghiệm (A, B) + 5 câu Điền đáp số (C) mỗi lần thi.</div>
+          <div class="preset-cta">Sinh đề mới →</div>
         </div>
       </section>
 
-      <!-- 3 Sessions / Modules -->
-      <h2 class="section-heading">📚 Tài liệu 3 buổi học VTMO</h2>
+      <!-- 7 Modules -->
+      <h2 class="section-heading">📚 Ôn Gọn Trọng Tâm 7 Mảng Kiến Thức</h2>
       <section class="mang-grid" id="mang-grid"></section>
     </div>
   </main>
@@ -145,6 +151,7 @@
             <div class="q-badges">
               <span class="q-badge-num" id="q-badge-num">Câu 1</span>
               <span class="q-badge-src" id="q-badge-src"></span>
+              <span class="vtmo-part-pill" id="vtmo-part-pill" style="display:none"></span>
             </div>
             <div class="pace-meter" id="pace-meter">⏳ 0s / Mục tiêu 60s</div>
           </div>
@@ -172,6 +179,7 @@
           </div>
 
           <div class="action-footer">
+            <button class="btn btn-outline" id="btn-prev" onclick="VTMOApp.prevQuestion()" style="display:none">← Câu trước</button>
             <button class="btn btn-outline" id="btn-flag" onclick="VTMOApp.toggleFlag()" style="display:none">🚩 Xem lại sau</button>
             <button class="btn btn-outline" id="btn-skip" onclick="VTMOApp.skipCurrent()">⏭ Bỏ qua</button>
             <div style="flex:1"></div>
@@ -230,8 +238,19 @@
               <div>• Trang 1–9: 9 chữ số | Trang 1–99: 189 chữ số</div>
             </div>
             <div class="cheat-block">
-              <h5>4. Hình vuông kỳ diệu 3 × 3</h5>
-              <div>• Tổng 1 hàng = Tổng 9 số : 3; Ô giữa = Tổng 1 hàng : 3</div>
+              <h5>4. Hình vuông kỳ diệu &amp; Tỉ số – Tuổi</h5>
+              <div>• Tổng 1 hàng 3×3 = Tổng 9 số : 3; Ô giữa = Tổng 1 hàng : 3</div>
+              <div>• Hiệu tuổi KHÔNG ĐỔI; Tổng – Hiệu: Lớn = (T+H):2</div>
+            </div>
+            <div class="cheat-block">
+              <h5>5. Đồng hồ gương &amp; Chu vi – Cắt hình</h5>
+              <div>• Giờ thật qua gương = 11:60 − Giờ gương</div>
+              <div>• Tổng chu vi các mảnh − P hình lớn = 2 × Tổng nét cắt trong</div>
+            </div>
+            <div class="cheat-block">
+              <h5>6. Dirichlet &amp; Hai tập hợp (Venn)</h5>
+              <div>• Chắc chắn có quà = Tổng trường hợp xui nhất + 1</div>
+              <div>• |A ∪ B| = |A| + |B| − |A ∩ B|</div>
             </div>
             <div class="cheat-block">
               <h5>5. Tính chất bất biến &amp; Ghép số</h5>
@@ -252,6 +271,7 @@
         <div class="res-emoji" id="res-emoji">🏆</div>
         <h2 id="res-title">Hoàn thành!</h2>
         <div class="res-score" id="res-score">0 / 0</div>
+        <div id="res-vtmo-breakdown"></div>
         <p id="res-time-summary" style="color:var(--text-muted); font-size:15px;"></p>
 
         <div class="res-metrics">
@@ -283,7 +303,8 @@
       <!-- Session Evaluation Card -->
       <div class="eval-card" id="session-eval-card"></div>
 
-      <h2 class="section-heading">📝 Chi tiết từng câu &amp; Đánh giá tốc độ</h2>
+      <h2 class="section-heading">📝 Chi tiết từng câu &amp; Xem lại câu sai</h2>
+      <div class="review-filter-bar" id="review-filter-bar"></div>
       <div id="review-list"></div>
     </div>
   </main>
@@ -299,7 +320,7 @@
         </div>
       </div>
 
-      <h2 class="section-heading">📊 Tổng quan theo 3 Mảng kiến thức</h2>
+      <h2 class="section-heading">📊 Tổng quan theo 7 Mảng kiến thức</h2>
       <table class="analytics-table">
         <thead>
           <tr>
@@ -379,6 +400,10 @@
   <script src="data/questions_m1.js"></script>
   <script src="data/questions_m2.js"></script>
   <script src="data/questions_m3.js"></script>
+  <script src="data/questions_m4.js"></script>
+  <script src="data/questions_m5.js"></script>
+  <script src="data/questions_m6.js"></script>
+  <script src="data/questions_m7.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

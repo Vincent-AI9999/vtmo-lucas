@@ -226,5 +226,170 @@ window.VTMO_THEORY = {
         }
       }
     ]
+  },
+  mang4: {
+    title: 'Mảng 4: Phân số – Tổng, Hiệu, Tỉ – Tuổi & Lời văn',
+    subtitle: '5 dạng trọng tâm VTMO & 6 ví dụ mẫu',
+    sections: [
+      {
+        title: '1. Phân số & Phân số phần tô màu',
+        bullets: [
+          'Tìm a/b của một lượng = Lượng ban đầu × a : b (b ≠ 0).',
+          'Khi lấy tiếp phần của "số còn lại", PHẢI tính phần còn lại sau bước trước rồi mới nhân phân số.',
+          'Hình tô màu: chỉ đếm phần tô / tổng số phần KHI các phần có diện tích BẰNG NHAU (nếu không bằng nhau phải quy về cùng đơn vị diện tích, ví dụ 3 băng ngang bằng chiều cao của tam giác có tỉ lệ diện tích 1 : 3 : 5).'
+        ],
+        example: {
+          title: 'Ví dụ mẫu (Ví dụ 1 Mảng 4)',
+          text: 'Hộp có 60 viên bi. An lấy 2/5 số bi, Bình lấy 1/3 số bi còn lại.\n• An lấy: 60 × 2 : 5 = 24 (viên) ⟹ Còn: 60 − 24 = 36 (viên).\n• Bình lấy: 36 × 1 : 3 = 12 (viên) ⟹ Hộp còn: 36 − 12 = 24 (viên).'
+        }
+      },
+      {
+        title: '2. Tổng – Hiệu & Tổng – Tỉ / Hiệu – Tỉ / Đổi tỉ số',
+        bullets: [
+          'Tổng – Hiệu: Số lớn = (Tổng + Hiệu) : 2; Số bé = (Tổng − Hiệu) : 2.',
+          'Chuyển k vật từ người nhiều sang người ít: Tổng KHÔNG ĐỔI; hiệu giảm 2 × k (nếu không đổi vai trò).',
+          'Tỉ số thay đổi khi thêm/bớt khác nhau: đặt số phần ban đầu, hoặc quy đồng để khử bớt phần thay đổi; với bài cho đi nhiều lần, tính NGƯỢC từ cuối lên đầu.'
+        ],
+        example: {
+          title: 'Ví dụ mẫu (Ví dụ 3 & 4 Mảng 4)',
+          text: '• Tỉ số đầu 2 : 3; An thêm 20, Bình thêm 14 ⟹ tỉ số mới 4 : 5.\n  5 × (2 phần + 20) = 4 × (3 phần + 14) ⟹ 10 phần + 100 = 12 phần + 56 ⟹ 2 phần = 44 ⟹ 1 phần = 22 ⟹ Tổng đầu = 5 × 22 = 110.\n• Cho nửa rồi cho 1/3 còn lại rồi cho 5 viên thì còn 7: Trước lúc cho 5 có 12 ⟹ trước cho 1/3 có 12 : 2 × 3 = 18 ⟹ đầu có 36.'
+        }
+      },
+      {
+        title: '3. Toán Tuổi & Trung bình cộng',
+        bullets: [
+          'Hiệu số tuổi hai người KHÔNG ĐỔI theo thời gian; sau t năm tổng tuổi n người tăng n × t.',
+          'So 1 người với tổng 2 người: mỗi năm bên 2 người tăng nhanh hơn 2 − 1 = 1 tuổi.',
+          'Đổi điểm bài kiểm tra cuối: Số bài = (Điểm mới − Điểm cũ) : (TB mới − TB cũ).'
+        ],
+        example: {
+          title: 'Ví dụ mẫu (Ví dụ 5 & 6 Mảng 4)',
+          text: '• Mẹ 42 tuổi, tổng tuổi 2 con là 20 ⟹ Chênh 22 tuổi ⟹ Sau 22 : (2−1) = 22 năm tuổi mẹ bằng tổng tuổi 2 con.\n• Bài cuối 68 → TB 77; cuối 92 → TB 81 ⟹ Tăng 24 điểm làm TB tăng 4 ⟹ Có 24 : 4 = 6 bài.'
+        }
+      }
+    ]
+  },
+  mang5: {
+    title: 'Mảng 5: Toán Thực tế – Thời gian – Đo lường',
+    subtitle: '8 dạng trọng tâm VTMO & 8 ví dụ mẫu',
+    sections: [
+      {
+        title: '1. Mua bán, Giả thiết tạm & Đổi vỏ',
+        bullets: [
+          'Mua loại 1 dư A, loại 2 thiếu B: độ chênh tiền = A + B = hiệu số lượng × đơn giá.',
+          'Hai loại hộp (giả thiết tạm): giả sử tất cả là hộp nhỏ rồi chia độ chênh cho hiệu sức chứa.',
+          'Đổi k vỏ lấy 1 chai mới (uống xong có thêm 1 vỏ): mỗi lượt đổi chỉ mất ròng (k − 1) vỏ.'
+        ],
+        example: {
+          title: 'Ví dụ mẫu (Ví dụ 1–3 Mảng 5)',
+          text: '• Mua 4 vở dư 18k, 7 vở thiếu 21k ⟹ 3 vở = 39k ⟹ 1 vở = 13k.\n• 15 vỏ, 4 vỏ đổi 1 lon: mỗi lần giảm 3 vỏ ⟹ 15→12→9→6→3 ⟹ đổi được 4 lon.'
+        }
+      },
+      {
+        title: '2. Lịch Gregory, Chu kỳ 7 ngày & Đồng hồ qua gương',
+        bullets: [
+          'Thứ trong tuần lặp lại sau 7 ngày: lấy số ngày chia 7 lấy số dư.',
+          'Năm nhuận chia hết cho 4 (trừ tròn thế kỷ không chia hết 400): 366 ngày, tháng 2 có 29 ngày.',
+          'Đồng hồ kim nhìn qua gương phẳng (hoặc cặp giờ đối xứng qua trục 12–6): Giờ thật = 11 giờ 60 phút − Giờ trong gương (hoặc 23h60 với giờ > 12).'
+        ],
+        example: {
+          title: 'Ví dụ mẫu (Ví dụ 5 & 6 Mảng 5)',
+          text: '• 07/01/2024 CN ⟹ đến 29/02/2024 có (31−7)+29 = 53 ngày = 7 tuần dư 4 ⟹ Thứ Năm.\n• Gương chỉ 3:40 ⟹ Giờ thật = 11:60 − 3:40 = 8:20.'
+        }
+      },
+      {
+        title: '3. Chu kỳ lặp BCNN & Đơn vị đo',
+        bullets: [
+          'Hai sự kiện lặp với chu kỳ a và b cùng lúc bắt đầu ⟹ cùng lặp tại BCNN(a, b).',
+          'Đổi về CÙNG đơn vị trước khi so sánh (1 tấn = 10 tạ = 100 yến = 1000 kg; 1 kg = 10 hg = 1000 g; 1 giờ = 60 phút).'
+        ],
+        example: {
+          title: 'Ví dụ mẫu (Ví dụ 7 & 8 Mảng 5)',
+          text: '• Chuông A 18p, B 24p cùng kêu lúc 8:00 ⟹ BCNN(18, 24) = 72p = 1h12p ⟹ 9:12 cùng kêu.\n• Từ 8h sáng → 8h tối (12h), đã qua = 1/3 còn lại ⟹ đã qua = 12 : 4 = 3h ⟹ 11 giờ sáng.'
+        }
+      }
+    ]
+  },
+  mang6: {
+    title: 'Mảng 6: Hình học phẳng – Chu vi – Diện tích – Đếm hình',
+    subtitle: '8 dạng trọng tâm VTMO & 8 ví dụ mẫu',
+    sections: [
+      {
+        title: '1. Chu vi hình ghép, Trồng cây & Đoạn chồng lên nhau',
+        bullets: [
+          'Chu vi chỉ tính ĐƯỜNG BAO NGOÀI (mỗi cạnh ghép chung làm mất 2 lần độ dài cạnh chung).',
+          'Trồng cây cả 2 đầu đường thẳng: Số cây = Số khoảng + 1. Đường khép kín (hình vuông/vòng tròn): Số cây = Số khoảng (hoặc mỗi cạnh × 4 − 4 cây ở góc).',
+          'Hai thanh dài a và b chồng lên nhau đoạn c ⟹ Độ dài tổng = a + b − c.'
+        ],
+        example: {
+          title: 'Ví dụ mẫu (Ví dụ 1–3 Mảng 6)',
+          text: '• 5 hình vuông cạnh 2cm ghép chung 4 cạnh ⟹ P = 5×8 − 4×2×2 = 24 cm.\n• Vườn vuông mỗi cạnh 9 cây ⟹ 9×4 − 4 = 32 cây.'
+        }
+      },
+      {
+        title: '2. Diện tích hình ghép, Hình chồng & Đếm hình trên lưới',
+        bullets: [
+          'Phần chồng nhau của 2 hình: S(hợp) = S(1) + S(2) − S(chung); bề rộng phần chồng = Tổng 2 cạnh − Chiều dài bao ngoài.',
+          'Đếm hình vuông chuẩn trên lưới n × n = 1² + 2² + … + n².',
+          'Cắt hình từ 1 hình gốc thành các mảnh ghép lại: Tổng chu vi các mảnh − Chu vi hình lớn = 2 × Tổng độ dài các nét cắt bên trong!'
+        ],
+        example: {
+          title: 'Ví dụ mẫu (Ví dụ 5–6 Mảng 6)',
+          text: '• Hai hình vuông cạnh 12cm chồng thành HCN 19×12cm ⟹ rộng chồng = 12+12−19 = 5cm ⟹ S(chồng) = 12×5 = 60 cm².\n• Lưới 4×4 có 16 + 9 + 4 + 1 = 30 hình vuông.'
+        }
+      },
+      {
+        title: '3. Phản chiếu gương – Mặt nước & Tam giác đều đơn vị',
+        bullets: [
+          'Soi gương dọc: ĐỔI Trái ↔ Phải, GIỮ NGUYÊN Trên – Dưới.',
+          'Soi mặt nước ngang: ĐỔI Trên ↔ Dưới, GIỮ NGUYÊN Trái – Phải.',
+          'Tam giác đều cạnh n ghép bởi tam giác cạnh 1 có n × n mảnh (tăng cạnh k lần ⟹ diện tích tăng k² lần).'
+        ],
+        example: {
+          title: 'Ví dụ mẫu (Ví dụ 7–8 Mảng 6)',
+          text: '• Bảng 5 cột, sao ở (hàng 2, cột 2) phản chiếu trục dọc ⟹ (hàng 2, cột 4).\n• Tam giác đều cạnh n và hình vuông cạnh m có tổng P = 74cm ⟹ thử m=2 ⟹ 3n = 66 ⟹ n = 22 ⟹ nhiều nhất 22² = 484 tam giác nhỏ.'
+        }
+      }
+    ]
+  },
+  mang7: {
+    title: 'Mảng 7: Tổ hợp – Logic – Cân thăng bằng – Suy luận',
+    subtitle: '10 dạng trọng tâm VTMO & 10 ví dụ mẫu',
+    sections: [
+      {
+        title: '1. Nguyên lý Cộng, Nhân, Đếm đường đi & Dirichlet',
+        bullets: [
+          'Đường đi ngắn nhất (chỉ sang phải / lên trên): Số đường tới ô = Ô bên trái + Ô bên dưới.',
+          'Nguyên lý Dirichlet (Xấu nhất + 1): để CHẮC CHẮN đạt một điều kiện, cộng trường hợp xui nhất không đạt rồi + 1.',
+          'Hai tập hợp (Sơ đồ Venn): Số thuộc ít nhất 1 nhóm = |A| + |B| − |A ∩ B|.'
+        ],
+        example: {
+          title: 'Ví dụ mẫu (Ví dụ 3–5 Mảng 7)',
+          text: '• Cần 4A, 3B, 2C hoặc 5D để có quà ⟹ Xấu nhất lấy 3A + 2B + 1C + 4D = 10 ⟹ Cần lấy 10 + 1 = 11 biểu tượng.\n• Lớp 30 bạn: 20 đá bóng, 17 bóng rổ, 9 cả hai ⟹ Có 20+17−9 = 28 thích ≥1 môn ⟹ 2 bạn không thích môn nào.'
+        }
+      },
+      {
+        title: '2. Đẳng thức – Cân thăng bằng – Mệnh đề Đúng/Sai',
+        bullets: [
+          'Cân thăng bằng: thay thế nhóm tương đương hoặc cộng/trừ cùng lượng ở hai đĩa cân.',
+          'Bài toán nói thật – nói dối: thử từng khả năng hoặc phát hiện cặp mâu thuẫn nhau (A nói X, B nói không-X ⟹ đúng 1 người đúng).'
+        ],
+        example: {
+          title: 'Ví dụ mẫu (Ví dụ 6–7 Mảng 7)',
+          text: '• 3▲ + 2● = 41g và 1▲ + 2● = 23g ⟹ 2▲ = 18g ⟹ ▲ = 9g, ● = 7g.\n• A nói "ở B", B nói "không ở C", C nói "không ở B" (1 đúng): thử từng hộp thấy chỉ hộp C có đúng 1 câu đúng (câu C).'
+        }
+      },
+      {
+        title: '3. Chẵn – Lẻ bất biến, Tổng điểm & Điền số cực trị',
+        bullets: [
+          'Chẵn – Lẻ bất biến: nếu mỗi bước đổi dấu hoặc lật số lượng chẵn đồng xu/thẻ thì tính chẵn – lẻ của tổng KHÔNG ĐỔI.',
+          'Điền số lên hình giao nhau: Tổng các đường = Tổng các số ban đầu + Tổng các đỉnh chung (cộng thêm số lần lặp ở đỉnh giao). Muốn tổng đường LỚN NHẤT ⟹ đặt số lớn nhất vào đỉnh giao.'
+        ],
+        example: {
+          title: 'Ví dụ mẫu (Ví dụ 8–10 Mảng 7)',
+          text: '• 7 thẻ úp, mỗi lần lật 2 thẻ: số thẻ ngửa luôn CHẴN nên không thể cả 7 ngửa.\n• Điền 1..9 vào 3 hàng tổng bằng nhau: (1+..+9) = 45 ⟹ mỗi hàng = 45 : 3 = 15.'
+        }
+      }
+    ]
   }
 };
