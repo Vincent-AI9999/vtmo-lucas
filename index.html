@@ -22,7 +22,8 @@
     <div class="top-spacer"></div>
     <div class="top-actions">
       <div class="timer-pill" id="top-timer" style="display:none">⏱ 00:00</div>
-      <button class="top-pill" onclick="VTMOApp.openAnalytics()">📊 Nhật ký &amp; Đánh giá</button>
+      <button class="top-pill top-pill-parent" id="nav-parent-btn" onclick="VTMOApp.openParentPortal()">👨‍👩‍👦 Bố Mẹ</button>
+      <button class="top-pill" id="nav-analytics-btn" onclick="VTMOApp.openAnalytics()">📊 Nhật ký &amp; Câu sai</button>
     </div>
   </header>
 
@@ -309,7 +310,14 @@
     </div>
   </main>
 
-  <!-- ==================== 6. ANALYTICS & SESSION LOG SCREEN ==================== -->
+  <!-- ==================== 6. PARENT CHECK-IN PORTAL SCREEN ==================== -->
+  <main id="screen-parent" class="screen">
+    <div class="container">
+      <div id="parent-portal-body"></div>
+    </div>
+  </main>
+
+  <!-- ==================== 7. ANALYTICS & SESSION LOG SCREEN ==================== -->
   <main id="screen-analytics" class="screen">
     <div class="container">
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
@@ -339,41 +347,46 @@
       <h2 class="section-heading">🗓️ Nhật ký &amp; Đánh giá mỗi lần học</h2>
       <div id="session-history-list"></div>
 
-      <h2 class="section-heading">☁️ Đồng bộ &amp; Chia sẻ dữ liệu giữa Máy tính và iPad</h2>
+      <h2 class="section-heading">☁️ Đồng bộ Cloud &amp; Sao lưu giữa Máy tính và iPad</h2>
       <div class="sync-panel">
-        <p style="font-size:14px; color:var(--text-muted); margin-bottom:8px;">
-          Lucas học trên iPad và Bố/Mẹ muốn gộp kết quả sang máy tính (hoặc sao lưu)? Dùng <b>Mã đồng bộ nhanh</b> hoặc <b>File JSON</b> — hệ thống sẽ gộp thông minh các buổi học mà không bị mất dữ liệu cũ.
-        </p>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <button class="btn btn-primary" onclick="VTMOApp.copySyncCode()">📤 Tạo &amp; Chép mã đồng bộ</button>
-          <button class="btn btn-outline" onclick="VTMOApp.downloadBackupJson()">💾 Tải file sao lưu (.json)</button>
-          <label class="btn btn-outline" style="cursor:pointer;">
-            📂 Nạp file (.json)
-            <input type="file" accept=".json" style="display:none" onchange="VTMOApp.importBackupFile(event)" />
-          </label>
-        </div>
-        <textarea id="sync-code-input" class="sync-textarea" placeholder="Dán Mã đồng bộ nhận từ máy khác vào đây rồi bấm Nhập mã để gộp lịch sử học..."></textarea>
-        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-          <button class="btn btn-success" onclick="VTMOApp.importSyncCode()">📥 Nhập mã đồng bộ</button>
-          <span id="sync-status-msg" style="font-size:13px; font-weight:700; color:var(--primary);"></span>
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+          <div>
+            <div style="font-size:14.5px; font-weight:800; color:var(--success);">☁️ Đã bật Đồng bộ Đám mây Supabase tự động</div>
+            <div id="analytics-cloud-status" style="font-size:13px; color:var(--text-muted); margin-top:2px;">Kết quả làm bài của Lucas tự động đồng bộ sau vài giây giữa iPad và Máy tính của Bố/Mẹ.</div>
+          </div>
+          <button class="btn btn-primary" onclick="VTMOApp.syncCloudNow()">🔄 Đồng bộ ngay</button>
         </div>
 
-        <details style="margin-top:14px;">
-          <summary style="cursor:pointer; font-size:13.5px; font-weight:800; color:var(--primary-dark);">☁️ Tùy chọn nâng cao: Tự động đồng bộ qua GitHub Gist riêng tư</summary>
-          <div class="sync-grid">
+        <details style="margin-top:8px;">
+          <summary style="cursor:pointer; font-size:13.5px; font-weight:800; color:var(--primary-dark);">🔧 Tùy chọn dự phòng: Mã đồng bộ nhanh / File JSON / GitHub Gist</summary>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
+            <button class="btn btn-primary" onclick="VTMOApp.copySyncCode()">📤 Tạo &amp; Chép mã đồng bộ</button>
+            <button class="btn btn-outline" onclick="VTMOApp.downloadBackupJson()">💾 Tải file sao lưu (.json)</button>
+            <label class="btn btn-outline" style="cursor:pointer;">
+              📂 Nạp file (.json)
+              <input type="file" accept=".json" style="display:none" onchange="VTMOApp.importBackupFile(event)" />
+            </label>
+          </div>
+          <textarea id="sync-code-input" class="sync-textarea" placeholder="Dán Mã đồng bộ nhận từ máy khác vào đây rồi bấm Nhập mã để gộp lịch sử học..."></textarea>
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <button class="btn btn-success" onclick="VTMOApp.importSyncCode()">📥 Nhập mã đồng bộ</button>
+            <span id="sync-status-msg" style="font-size:13px; font-weight:700; color:var(--primary);"></span>
+          </div>
+
+          <div class="sync-grid" style="margin-top:12px;">
             <div>
-              <label style="font-size:12px; font-weight:700;">Gist ID (dùng chung cho iPad &amp; PC):</label>
+              <label style="font-size:12px; font-weight:700;">Gist ID (tùy chọn):</label>
               <input id="gist-id-input" class="open-input" style="width:100%; font-size:13px; min-height:38px; padding:6px 10px;" placeholder="vd: a1b2c3d4e5..." />
             </div>
             <div>
-              <label style="font-size:12px; font-weight:700;">GitHub Token (chỉ quyền gist, lưu trên máy này):</label>
+              <label style="font-size:12px; font-weight:700;">GitHub Token (chỉ quyền gist):</label>
               <input id="gist-token-input" type="password" class="open-input" style="width:100%; font-size:13px; min-height:38px; padding:6px 10px;" placeholder="ghp_... hoặc github_pat_..." />
             </div>
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
             <button class="btn btn-outline" style="min-height:38px; padding:6px 14px; font-size:13px;" onclick="VTMOApp.saveGistConfig()">💾 Lưu cấu hình Gist</button>
-            <button class="btn btn-primary" style="min-height:38px; padding:6px 14px; font-size:13px;" onclick="VTMOApp.cloudPush()">☁️ Đẩy kết quả lên Gist</button>
-            <button class="btn btn-success" style="min-height:38px; padding:6px 14px; font-size:13px;" onclick="VTMOApp.cloudPull()">☁️ Tải &amp; Gộp từ Gist</button>
+            <button class="btn btn-primary" style="min-height:38px; padding:6px 14px; font-size:13px;" onclick="VTMOApp.cloudPush()">☁️ Đẩy lên Gist</button>
+            <button class="btn btn-success" style="min-height:38px; padding:6px 14px; font-size:13px;" onclick="VTMOApp.cloudPull()">☁️ Tải từ Gist</button>
           </div>
         </details>
       </div>
@@ -395,6 +408,19 @@
       </div>
     </div>
   </div>
+
+  <!-- PARENT SESSION DETAIL MODAL -->
+  <div class="modal-backdrop" id="parent-detail-modal">
+    <div class="modal-card" style="max-width:720px; max-height:86vh; overflow-y:auto;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
+        <h3 id="parent-detail-title" style="margin:0; color:var(--primary-dark);">Chi tiết bài làm</h3>
+        <button class="btn btn-outline" style="min-height:34px; padding:5px 12px; font-size:13px;" onclick="VTMOApp.closeParentModal()">✕ Đóng</button>
+      </div>
+      <div id="parent-detail-body" style="display:flex; flex-direction:column; gap:10px;"></div>
+    </div>
+  </div>
+
+  <div id="toast-box"></div>
 
   <script src="data/theory.js"></script>
   <script src="data/questions_m1.js"></script>

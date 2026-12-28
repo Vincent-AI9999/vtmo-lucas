@@ -59,9 +59,19 @@
 
   const STORAGE_KEY = 'vtmo_lucas_progress_v2';
   const GIST_CFG_KEY = 'vtmo_lucas_gist_cfg_v1';
+  const SUPABASE_SYNC_URL = 'https://ahkmkgjojlpmnsdlqstw.supabase.co/rest/v1/vtmo_sync_state';
+  const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_jPl5up8sLlS1ePHgiHBfxg_QyVMestH';
+  const SUPABASE_PROFILE_KEY = 'lucas_vtmo_2026_v2_8b4e2d9f';
 
   let store = loadStore();
   let lastEvalId = null;
+  let activeScreenId = 'screen-home';
+  let cloudPushTimer = null;
+  let cloudBusy = false;
+  let cloudLastSyncAt = 0;
+  let cloudLastError = '';
+  let parentDate = getTodayIso();
+  let parentDateUserPicked = false;
 
   let session = {
     mode: 'practice',
@@ -91,11 +101,16 @@
   // ==================== STORAGE ====================
   function defaultStore() {
     return {
+      updatedAt: 0,
+      dailyTargetQuestions: 10,
       attempts: 0,
       correct: 0,
       totalTimeSec: 0,
       byQ: {},
-      sessions: [] // { id, ts, dateLabel, mode, title, answered, total, correct, wrong, skipped, accuracyPct, totalTimeSec, avgSecPerQ, fastCount, independentCount, hintCount, strengths, weaknesses, autoSummary, speedGrade, accGrade, stars, focusLevel, parentNote }
+      dailyActivity: {}, // { 'YYYY-MM-DD': { qIds: [], answered, correct, timeSec, lastAt } }
+      parentCheckins: {}, // { 'YYYY-MM-DD': { signedAt, note } }
+      parentNotes: [], // { id, ts, date, text, resolved }
+      sessions: [] // { id, ts, date, dateLabel, mode, title, answered, total, correct, wrong, skipped, accuracyPct, totalTimeSec, avgSecPerQ, fastCount, independentCount, hintCount, strengths, weaknesses, autoSummary, speedGrade, accGrade, stars, focusLevel, parentNote }
     };
   }
 
@@ -108,6 +123,9 @@
         ...defaultStore(),
         ...parsed,
         byQ: parsed.byQ || {},
+        dailyActivity: parsed.dailyActivity || {},
+        parentCheckins: parsed.parentCheckins || {},
+        parentNotes: Array.isArray(parsed.parentNotes) ? parsed.parentNotes : [],
         sessions: Array.isArray(parsed.sessions) ? parsed.sessions : []
       };
     } catch (_) {
@@ -115,18 +133,67 @@
     }
   }
 
-  function saveStore() {
+  function saveStore(skipCloudPush = false) {
+    if (!skipCloudPush) store.updatedAt = Math.max(Date.now(), (store.updatedAt || 0) + 1);
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
     } catch (_) {}
+    if (!skipCloudPush) scheduleCloudPush();
   }
 
   // ==================== NAVIGATION & UTILS ====================
   function showScreen(id) {
+    activeScreenId = id;
     document.querySelectorAll('.screen').forEach((el) => el.classList.remove('active'));
     const target = document.getElementById(id);
     if (target) target.classList.add('active');
+    const navParent = document.getElementById('nav-parent-btn');
+    const navAna = document.getElementById('nav-analytics-btn');
+    if (navParent) navParent.classList.toggle('active', id === 'screen-parent');
+    if (navAna) navAna.classList.toggle('active', id === 'screen-analytics');
     window.scrollTo({ top: 0, behavior: 'instant' });
+  }
+
+  function getTodayIso() {
+    return tsToIso(Date.now());
+  }
+
+  function tsToIso(ts) {
+    const d = new Date(ts);
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  }
+
+  function formatDateVi(iso) {
+    if (!iso) return '';
+    const p = String(iso).split('-');
+    return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : iso;
+  }
+
+  function formatTimeShort(ts) {
+    const d = new Date(ts);
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function getSessionIsoDate(s) {
+    if (!s) return '';
+    if (s.date && /^\d{4}-\d{2}-\d{2}$/.test(s.date)) return s.date;
+    return s.ts ? tsToIso(s.ts) : '';
+  }
+
+  function showToast(msg, color) {
+    const box = document.getElementById('toast-box');
+    if (!box || typeof document.createElement !== 'function') return;
+    const el = document.createElement('div');
+    el.className = 'toast';
+    if (color) el.style.borderLeftColor = color;
+    el.textContent = msg;
+    box.appendChild(el);
+    setTimeout(() => {
+      el.style.opacity = '0';
+      setTimeout(() => { if (el.remove) el.remove(); }, 250);
+    }, 3400);
   }
 
   function formatSec(sec) {
@@ -167,28 +234,54 @@
     document.getElementById('weak-mode-count').textContent =
       weakList.length > 0 ? `${weakList.length} câu cần ôn lại` : 'Chưa có câu sai/chậm';
 
-    // Last session banner
+    // Today's completion & Parent Reminders + Last session banner
     const bannerWrap = document.getElementById('home-last-session');
-    if (store.sessions.length > 0) {
-      const last = store.sessions[0];
-      const starsStr = last.stars > 0 ? ' ' + '⭐'.repeat(last.stars) : '';
-      bannerWrap.innerHTML = `
-        <div class="last-session-banner">
-          <div>
-            <div style="font-size:13px; font-weight:800; color:var(--primary-dark);">
-              🗓️ Buổi học gần nhất (${escHtml(last.dateLabel)}): ${escHtml(last.title)}${starsStr}
-            </div>
-            <div style="font-size:13.5px; color:var(--text-muted); margin-top:2px;">
-              Kết quả: <b>${last.correct}/${last.answered} đúng (${last.accuracyPct}%)</b> • Tốc độ TB: <b>${last.avgSecPerQ}s/câu</b> • ${escHtml(last.speedGrade)}
-              ${last.parentNote ? `<br>💬 <i>Nhận xét: ${escHtml(last.parentNote)}</i>` : ''}
-            </div>
+    const todayIso = getTodayIso();
+    const todaySummary = computeDaySummary(todayIso);
+    const targetQ = store.dailyTargetQuestions || 10;
+    const openParentNotes = (store.parentNotes || []).filter((n) => !n.resolved);
+    let bannerHtml = '';
+
+    if (openParentNotes.length) {
+      bannerHtml += `
+        <div class="parent-note-banner">
+          <div style="font-size:13.5px; font-weight:800; color:#92400e; margin-bottom:6px;">💌 Nhắn nhủ từ Bố/Mẹ (${openParentNotes.length} việc cần làm):</div>
+          <div style="display:flex; flex-direction:column; gap:6px;">
+            ${openParentNotes.slice(0, 4).map((n) => `
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; background:#fff; padding:6px 10px; border-radius:9px; border:1px solid #fde68a;">
+                <span style="font-size:13.5px;">📌 <b>${escHtml(n.text)}</b> <span style="color:var(--text-muted); font-size:12px;">(${formatDateVi(n.date)})</span></span>
+                <button class="btn btn-outline" style="min-height:30px; padding:3px 10px; font-size:12px;" onclick="VTMOApp.toggleParentNote('${n.id}', 'home')">✅ Con đã xong</button>
+              </div>
+            `).join('')}
           </div>
-          <button class="btn btn-outline" style="min-height:38px; padding:7px 14px; font-size:13px;" onclick="VTMOApp.openAnalytics()">Xem tất cả đánh giá →</button>
         </div>
       `;
-    } else {
-      bannerWrap.innerHTML = '';
     }
+
+    const doneColor = todaySummary.completed ? 'var(--success)' : todaySummary.uniqueQCount > 0 ? 'var(--warning)' : 'var(--primary)';
+    const doneBadge = todaySummary.completed
+      ? `✅ Hôm nay (${formatDateVi(todayIso)}): Đã hoàn thành ${todaySummary.uniqueQCount}/${targetQ} câu!`
+      : todaySummary.uniqueQCount > 0
+        ? `🟡 Hôm nay (${formatDateVi(todayIso)}): Đã làm ${todaySummary.uniqueQCount}/${targetQ} câu (còn ${Math.max(1, targetQ - todaySummary.uniqueQCount)} câu đạt mục tiêu)`
+        : `⏳ Hôm nay (${formatDateVi(todayIso)}): Chưa làm câu nào (mục tiêu ${targetQ} câu)`;
+
+    bannerHtml += `
+      <div class="last-session-banner" style="border-left-color:${doneColor};">
+        <div>
+          <div style="font-size:13.5px; font-weight:800; color:${doneColor};">${doneBadge}</div>
+          ${store.sessions.length > 0 ? (() => {
+            const last = store.sessions[0];
+            const starsStr = last.stars > 0 ? ' ' + '⭐'.repeat(last.stars) : '';
+            return `<div style="font-size:13px; color:var(--text-muted); margin-top:4px;">
+              🗓️ Buổi gần nhất (${escHtml(last.dateLabel)}): <b>${escHtml(last.title)}</b>${starsStr} — <b>${last.correct}/${last.answered} đúng (${last.accuracyPct}%)</b> • ${last.avgSecPerQ}s/câu
+              ${last.parentNote ? `<br>💬 <i>Nhận xét: ${escHtml(last.parentNote)}</i>` : ''}
+            </div>`;
+          })() : `<div style="font-size:13px; color:var(--text-muted); margin-top:2px;">☁️ Đồng bộ Cloud Supabase đang bật — Bố/Mẹ có thể theo dõi tiến độ từ máy khác theo thời gian thực.</div>`}
+        </div>
+        <button class="btn btn-outline" style="min-height:38px; padding:7px 14px; font-size:13px;" onclick="VTMOApp.openParentPortal()">👨‍👩‍👦 Bố Mẹ kiểm tra →</button>
+      </div>
+    `;
+    bannerWrap.innerHTML = bannerHtml;
 
     const mangGrid = document.getElementById('mang-grid');
     mangGrid.innerHTML = '';
@@ -924,10 +1017,12 @@
   }
 
   function saveQuestionStats(q, isOk, sec, rawAns) {
+    const now = Date.now();
+    const todayIso = tsToIso(now);
     store.attempts += 1;
     if (isOk) store.correct += 1;
     store.totalTimeSec += sec;
-    const prev = store.byQ[q.id] || { attempts: 0, correct: 0, lastCorrect: false, bestSec: 99999, lastSec: 0, lastAns: null };
+    const prev = store.byQ[q.id] || { attempts: 0, correct: 0, lastCorrect: false, bestSec: 99999, lastSec: 0, lastAns: null, lastTs: 0, lastDate: '' };
     prev.attempts += 1;
     if (isOk) {
       prev.correct += 1;
@@ -935,8 +1030,21 @@
     }
     prev.lastCorrect = isOk;
     prev.lastSec = sec;
+    prev.lastTs = now;
+    prev.lastDate = todayIso;
     if (rawAns !== undefined) prev.lastAns = cloneAns(rawAns);
     store.byQ[q.id] = prev;
+
+    if (!store.dailyActivity) store.dailyActivity = {};
+    const dayRec = store.dailyActivity[todayIso] || { qIds: [], answered: 0, correct: 0, timeSec: 0, lastAt: 0 };
+    if (!Array.isArray(dayRec.qIds)) dayRec.qIds = [];
+    if (!dayRec.qIds.includes(q.id)) dayRec.qIds.push(q.id);
+    dayRec.answered = (dayRec.answered || 0) + 1;
+    if (isOk) dayRec.correct = (dayRec.correct || 0) + 1;
+    dayRec.timeSec = (dayRec.timeSec || 0) + (sec || 0);
+    dayRec.lastAt = now;
+    store.dailyActivity[todayIso] = dayRec;
+
     saveStore();
   }
 
@@ -1045,6 +1153,7 @@
     stopTimer();
     document.getElementById('top-timer').style.display = 'none';
     if (typeof session.backTarget === 'function') session.backTarget();
+    else if (session.backTarget === 'parent') openParentPortal();
     else if (session.backTarget === 'analytics') openAnalytics();
     else renderHome();
   }
@@ -1186,6 +1295,7 @@
     return {
       id: `ses_${ts}_${Math.random().toString(36).slice(2, 6)}`,
       ts,
+      date: tsToIso(ts),
       dateLabel: formatDateTime(ts),
       mode: session.mode,
       title: session.title + (isPartial ? ` (Đã làm ${answered}/${session.questions.length} câu)` : ''),
@@ -1412,7 +1522,7 @@
     startSession({
       mode: 'drill',
       title: `🔄 Làm lại: ${q.source || q.id}`,
-      backTarget: 'analytics',
+      backTarget: activeScreenId === 'screen-parent' ? 'parent' : 'analytics',
       questions: [q]
     });
   }
@@ -1443,7 +1553,7 @@
     startSession({
       mode: 'drill',
       title: `🎯 Làm lại câu sai • ${s.dateLabel}`,
-      backTarget: 'analytics',
+      backTarget: activeScreenId === 'screen-parent' ? 'parent' : 'analytics',
       questions: wrongQs
     });
   }
@@ -1560,6 +1670,7 @@
     renderSessionHistory();
     enhanceHistoryCards();
     loadGistInputs();
+    updateAnalyticsCloudStatus();
 
     const slowWrap = document.getElementById('analytics-weak-list');
     const weak = getWeakOrSlowQuestions();
@@ -1763,6 +1874,513 @@
     renderSessionHistory();
   }
 
+  // ==================== PARENT CHECK-IN PORTAL (LOUIS-STYLE) ====================
+  function computeDaySummary(isoDate) {
+    const daySessions = (store.sessions || []).filter((s) => getSessionIsoDate(s) === isoDate);
+    const dayAct = (store.dailyActivity || {})[isoDate] || null;
+    const qSet = new Set();
+    let sessAnswered = 0, sessCorrect = 0, sessTime = 0;
+
+    daySessions.forEach((s) => {
+      sessAnswered += s.answered || 0;
+      sessCorrect += s.correct || 0;
+      sessTime += s.totalTimeSec || 0;
+      (s.items || []).forEach((it) => { if (it && it.id) qSet.add(it.id); });
+    });
+
+    if (dayAct && Array.isArray(dayAct.qIds)) {
+      dayAct.qIds.forEach((qid) => qSet.add(qid));
+    }
+    Object.keys(store.byQ || {}).forEach((qid) => {
+      if (store.byQ[qid]?.lastDate === isoDate) qSet.add(qid);
+    });
+
+    const uniqueQCount = Math.max(qSet.size, dayAct?.qIds?.length || 0);
+    const totalAnswered = Math.max(sessAnswered, dayAct?.answered || 0, uniqueQCount);
+    const totalCorrect = Math.max(sessCorrect, dayAct?.correct || 0);
+    const totalTimeSec = Math.max(sessTime, dayAct?.timeSec || 0);
+    const accPct = totalAnswered > 0 ? Math.min(100, Math.round((totalCorrect / totalAnswered) * 100)) : 0;
+    const avgSec = totalAnswered > 0 ? Math.round(totalTimeSec / totalAnswered) : 0;
+    const targetQ = store.dailyTargetQuestions || 10;
+    const completed = uniqueQCount >= targetQ || daySessions.some((s) => (s.answered || 0) >= targetQ || Boolean(s.vtmo));
+
+    // In-progress questions answered on isoDate not yet inside any completed session on isoDate
+    const sessionQSet = new Set();
+    daySessions.forEach((s) => (s.items || []).forEach((it) => { if (it?.id) sessionQSet.add(it.id); }));
+    const liveOnlyQIds = Array.from(qSet).filter((qid) => !sessionQSet.has(qid));
+
+    return {
+      isoDate,
+      daySessions,
+      uniqueQCount,
+      qIds: Array.from(qSet),
+      liveOnlyQIds,
+      totalAnswered,
+      totalCorrect,
+      totalTimeSec,
+      totalMin: totalTimeSec > 0 ? Math.max(1, Math.round(totalTimeSec / 60)) : 0,
+      accPct,
+      avgSec,
+      targetQ,
+      completed,
+      checkin: (store.parentCheckins || {})[isoDate] || null
+    };
+  }
+
+  function getStudyDatesMap() {
+    const map = {}; // { iso: { sessions, qSet } }
+    (store.sessions || []).forEach((s) => {
+      const iso = getSessionIsoDate(s);
+      if (!iso) return;
+      if (!map[iso]) map[iso] = { sessions: 0, qSet: new Set() };
+      map[iso].sessions += 1;
+      (s.items || []).forEach((it) => { if (it?.id) map[iso].qSet.add(it.id); });
+    });
+    Object.entries(store.dailyActivity || {}).forEach(([iso, act]) => {
+      if (!iso) return;
+      if (!map[iso]) map[iso] = { sessions: 0, qSet: new Set() };
+      (act?.qIds || []).forEach((qid) => map[iso].qSet.add(qid));
+    });
+    Object.entries(store.byQ || {}).forEach(([qid, rec]) => {
+      if (rec?.lastDate) {
+        if (!map[rec.lastDate]) map[rec.lastDate] = { sessions: 0, qSet: new Set() };
+        map[rec.lastDate].qSet.add(qid);
+      }
+    });
+    return map;
+  }
+
+  function openParentPortal() {
+    stopTimer();
+    document.getElementById('top-timer').style.display = 'none';
+    if (!parentDateUserPicked) parentDate = getTodayIso();
+    renderParentView();
+    showScreen('screen-parent');
+    if (hasSupabaseSync()) pullCloudState(false);
+  }
+
+  function renderParentView() {
+    const host = document.getElementById('parent-portal-body');
+    if (!host) return;
+    const today = getTodayIso();
+    const studyMap = getStudyDatesMap();
+    const studyDates = Object.keys(studyMap).sort().reverse();
+    const activeDate = parentDate === '__all__' ? today : parentDate;
+    const showAllMode = parentDate === '__all__';
+    const dayInfo = computeDaySummary(activeDate);
+    const hasActivityTodayOrPicked = dayInfo.uniqueQCount > 0 || dayInfo.daySessions.length > 0;
+    const showingFallbackRecent = !showAllMode && !hasActivityTodayOrPicked && !parentDateUserPicked && studyDates.length > 0;
+
+    const recentSessions = (store.sessions || []).slice().sort((a, b) => (b.ts || 0) - (a.ts || 0)).slice(0, 15);
+    const activeSessions = (showAllMode || showingFallbackRecent) ? recentSessions : dayInfo.daySessions;
+
+    const totalSolvedUnique = Object.keys(store.byQ || {}).length;
+    const totalCorrectUnique = ALL_QUESTIONS.filter((q) => store.byQ[q.id]?.lastCorrect).length;
+    const overallPct = store.attempts > 0 ? Math.round((store.correct / store.attempts) * 100) : 0;
+    const overallSpeed = store.attempts > 0 ? Math.round(store.totalTimeSec / store.attempts) : 0;
+    const openNotes = (store.parentNotes || []).filter((n) => !n.resolved);
+    const targetQ = store.dailyTargetQuestions || 10;
+
+    // 28-day heatmap
+    const calCells = [];
+    for (let off = 27; off >= 0; off--) {
+      const d = new Date();
+      d.setDate(d.getDate() - off);
+      const iso = tsToIso(d.getTime());
+      const st = studyMap[iso];
+      const qCnt = st ? st.qSet.size : 0;
+      const sCnt = st ? st.sessions : 0;
+      calCells.push({
+        iso,
+        day: d.getDate(),
+        qCnt,
+        sCnt,
+        signed: !!(store.parentCheckins || {})[iso],
+        isToday: iso === today
+      });
+    }
+
+    let calloutCls = 'warn';
+    let calloutHtml = '';
+    if (showAllMode) {
+      calloutCls = 'ok';
+      calloutHtml = `<strong>📚 Toàn bộ lịch sử học của Lucas:</strong> Tổng cộng <strong>${store.sessions.length} buổi</strong> • <strong>${totalSolvedUnique}/${ALL_QUESTIONS.length} câu</strong> trong <strong>${studyDates.length} ngày</strong>.`;
+    } else if (dayInfo.completed) {
+      calloutCls = 'ok';
+      calloutHtml = `<strong>✅ Ngày ${formatDateVi(activeDate)}: Lucas ĐÃ HOÀN THÀNH bài tập!</strong> Đã giải <strong>${dayInfo.uniqueQCount}/${targetQ} câu</strong> (${dayInfo.daySessions.length} buổi • Đúng <strong>${dayInfo.accPct}%</strong> • ~${dayInfo.totalMin} phút)${dayInfo.checkin ? ' · Bố Mẹ đã ký ✅' : ' · Chờ Bố Mẹ ký xác nhận'}`;
+    } else if (hasActivityTodayOrPicked) {
+      calloutCls = 'warn';
+      calloutHtml = `<strong>🟡 Ngày ${formatDateVi(activeDate)}: Lucas ĐANG LÀM DỞ bài tập</strong> — Đã giải <strong>${dayInfo.uniqueQCount}/${targetQ} câu</strong> (còn ${Math.max(1, targetQ - dayInfo.uniqueQCount)} câu để đạt mục tiêu · Đúng <strong>${dayInfo.accPct}%</strong>).`;
+    } else if (showingFallbackRecent) {
+      calloutCls = 'warn';
+      calloutHtml = `<strong>⏳ Hôm nay (${formatDateVi(today)}) Lucas CHƯA làm bài mới</strong> — Đang hiện sẵn kết quả <strong>${studyDates.slice(0, 3).map(formatDateVi).join(', ')}</strong> bên dưới để Bố Mẹ kiểm tra nhanh!`;
+    } else if (studyDates.length === 0) {
+      calloutCls = 'info';
+      calloutHtml = `<strong>☁️ Đã bật Đồng bộ Đám mây (Supabase) — Đang chờ dữ liệu từ iPad của Lucas!</strong><div style="font-size:12.5px; color:var(--text-muted); margin-top:4px;">💡 Chỉ cần mở (hoặc tải lại) web này trên iPad Lucas và giải 1 câu — kết quả sẽ <strong>tự động hiện lên đây sau 1–2 giây</strong>!</div>`;
+    } else {
+      calloutCls = 'warn';
+      calloutHtml = `<strong>⏳ Ngày ${formatDateVi(activeDate)}: Không ghi nhận bài tập nào.</strong>`;
+    }
+
+    const wrongTotalCount = ALL_QUESTIONS.filter((q) => store.byQ[q.id] && !store.byQ[q.id].lastCorrect).length;
+
+    host.innerHTML = `
+      <div class="parent-card accent-top">
+        <div class="parent-head">
+          <div>
+            <h2>👨‍👩‍👦 Góc Bố Mẹ Kiểm Tra Hàng Ngày — Lucas</h2>
+            <div style="font-size:13.5px; color:var(--text-muted);">
+              Đã chinh phục: <b>${totalSolvedUnique}/${ALL_QUESTIONS.length} câu</b> (đạt <b>${totalCorrectUnique}</b> câu) • Số ngày đã học: <b>${studyDates.length} ngày</b> • Câu đang sai: <b style="color:var(--danger)">${wrongTotalCount} câu</b>
+            </div>
+          </div>
+          <div class="parent-actions no-print">
+            <button class="btn btn-outline" style="min-height:36px; padding:6px 12px; font-size:13px;" onclick="VTMOApp.refreshParentNow()">🔄 Làm mới</button>
+            <span id="parent-cloud-pill" class="parent-cloud-pill ${cloudLastError ? 'err' : ''}">☁️ ${cloudLastError ? 'Lỗi mạng' : `Cloud Supabase${cloudLastSyncAt ? ` · ${formatTimeShort(cloudLastSyncAt)}` : ' · Tự động'}`}</span>
+            <button class="btn btn-primary" style="min-height:36px; padding:6px 12px; font-size:13px;" onclick="VTMOApp.copyZaloReport()">📋 Báo cáo Zalo</button>
+            <button class="btn btn-outline" style="min-height:36px; padding:6px 12px; font-size:13px;" onclick="VTMOApp.copyParentSyncLink()" title="Tạo link #sync nếu cần gửi thủ công">🔗 Link đồng bộ</button>
+            <button class="btn btn-outline" style="min-height:36px; padding:6px 12px; font-size:13px;" onclick="VTMOApp.openAnalytics()">📊 Phân tích 7 Mảng</button>
+            <button class="btn btn-outline" style="min-height:36px; padding:6px 12px; font-size:13px;" onclick="VTMOApp.renderHome()">🏠 Trang chủ</button>
+          </div>
+        </div>
+
+        <div class="parent-callout ${calloutCls}">
+          <div style="flex:1; min-width:240px;">${calloutHtml}</div>
+          <div class="date-controls no-print">
+            <label>Xem ngày: <input type="date" value="${activeDate}" onchange="VTMOApp.pickParentDate(this.value)" /></label>
+            <label>Mục tiêu/ngày:
+              <select onchange="VTMOApp.setDailyTarget(this.value)">
+                ${[5, 10, 15, 20, 25].map((n) => `<option value="${n}" ${targetQ === n ? 'selected' : ''}>${n} câu</option>`).join('')}
+              </select>
+            </label>
+          </div>
+        </div>
+
+        ${studyDates.length ? `
+          <div class="date-pills-row no-print">
+            <span style="font-size:12.5px; font-weight:800; color:var(--text-muted);">📅 Các ngày đã học:</span>
+            <button class="date-pill ${showAllMode || showingFallbackRecent ? 'active' : ''}" onclick="VTMOApp.pickParentDate('__all__')">Tất cả (${store.sessions.length} buổi)</button>
+            ${studyDates.slice(0, 10).map((dt) => {
+              const st = studyMap[dt];
+              const qCnt = st ? st.qSet.size : 0;
+              const signed = !!(store.parentCheckins || {})[dt];
+              const isAct = !showAllMode && !showingFallbackRecent && parentDate === dt;
+              return `<button class="date-pill ${isAct ? 'active' : ''}" onclick="VTMOApp.pickParentDate('${dt}')">${formatDateVi(dt).slice(0, 5)} (${qCnt}c${signed ? ' ✓' : ''})</button>`;
+            }).join('')}
+          </div>
+        ` : ''}
+
+        <div class="parent-kpi-grid">
+          <div class="parent-kpi">
+            <div class="lbl">🎯 Trạng thái ${showAllMode ? 'tổng' : formatDateVi(activeDate)}</div>
+            <div class="val" style="color:${dayInfo.completed ? 'var(--success)' : dayInfo.uniqueQCount > 0 ? 'var(--warning)' : 'var(--danger)'};">
+              ${dayInfo.completed ? 'Đã xong ✅' : dayInfo.uniqueQCount > 0 ? 'Đang làm 🟡' : 'Chưa làm ⏳'}
+            </div>
+            <div class="sub">Mục tiêu ${targetQ} câu/ngày</div>
+          </div>
+          <div class="parent-kpi">
+            <div class="lbl">🧩 Số câu ${showAllMode ? 'đã học' : 'ngày xem'}</div>
+            <div class="val" style="color:var(--primary);">${showAllMode ? `${totalSolvedUnique}/${ALL_QUESTIONS.length}` : `${dayInfo.uniqueQCount} câu`}</div>
+            <div class="sub">${showAllMode ? `${store.sessions.length} buổi tổng` : `${dayInfo.daySessions.length} buổi hoàn tất`}</div>
+          </div>
+          <div class="parent-kpi">
+            <div class="lbl">✅ Tỉ lệ chính xác</div>
+            <div class="val" style="color:${(showAllMode ? overallPct : dayInfo.accPct) >= 75 ? 'var(--success)' : 'var(--warning)'};">${showAllMode ? overallPct : dayInfo.accPct}%</div>
+            <div class="sub">${showAllMode ? `${store.correct}/${store.attempts} lượt` : `${dayInfo.totalCorrect}/${dayInfo.totalAnswered} lượt`}</div>
+          </div>
+          <div class="parent-kpi">
+            <div class="lbl">⏱ Tốc độ TB</div>
+            <div class="val" style="color:var(--text);">${(showAllMode ? overallSpeed : dayInfo.avgSec) ? `${showAllMode ? overallSpeed : dayInfo.avgSec}s` : '—'}</div>
+            <div class="sub">Chuẩn VTMO: ≤60s/câu</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="parent-card">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+          <h3 style="margin:0; font-size:16.5px;">📋 ${showAllMode ? `Tất cả các buổi học gần đây (${activeSessions.length}/${store.sessions.length})` : showingFallbackRecent ? `Các buổi học gần nhất của Lucas (${activeSessions.length} buổi)` : `Bài Lucas đã làm ngày ${formatDateVi(activeDate)}`}</h3>
+          ${!showAllMode && dayInfo.liveOnlyQIds.length > 0 ? `<button class="btn btn-warning no-print" style="min-height:34px; padding:5px 12px; font-size:13px;" onclick="VTMOApp.openParentDayQuestionsModal('${activeDate}')">⚡ Xem ${dayInfo.liveOnlyQIds.length} câu đang làm dở trên iPad</button>` : ''}
+        </div>
+
+        ${(!activeSessions.length && (!dayInfo.liveOnlyQIds.length || showAllMode || showingFallbackRecent))
+          ? `<p style="color:var(--text-muted); font-size:14px;">Chưa có buổi học nào được ghi nhận cho ngày này.</p>`
+          : `
+            <div style="overflow-x:auto;">
+              <table class="analytics-table" style="margin-bottom:0;">
+                <thead>
+                  <tr>
+                    <th>${showAllMode || showingFallbackRecent ? 'Ngày / Giờ' : 'Giờ'}</th>
+                    <th>Nội dung</th>
+                    <th>Kết quả / Điểm</th>
+                    <th>Tốc độ</th>
+                    <th>Kiểm tra câu sai</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${!showAllMode && !showingFallbackRecent && dayInfo.liveOnlyQIds.length > 0 ? `
+                    <tr style="background:#fffbeb;">
+                      <td><b>Đang làm</b></td>
+                      <td><b>⏳ Tiến độ trực tiếp trên iPad (chưa bấm kết thúc buổi)</b></td>
+                      <td>${dayInfo.liveOnlyQIds.filter((qid) => store.byQ[qid]?.lastCorrect).length}/${dayInfo.liveOnlyQIds.length} câu đúng</td>
+                      <td>—</td>
+                      <td><button class="btn btn-outline" style="min-height:32px; padding:4px 10px; font-size:12.5px;" onclick="VTMOApp.openParentDayQuestionsModal('${activeDate}')">🔍 Xem ${dayInfo.liveOnlyQIds.length} câu</button></td>
+                    </tr>
+                  ` : ''}
+                  ${activeSessions.map((s) => {
+                    const sIso = getSessionIsoDate(s);
+                    const scoreStr = s.vtmo ? `<b>${s.vtmo.totalPts}/${s.vtmo.maxPts}đ</b> (${s.correct}/${s.answered})` : `<b>${s.correct}/${s.answered}</b> (${s.accuracyPct}%)`;
+                    const hasItems = Array.isArray(s.items) && s.items.length > 0;
+                    const wrongCnt = hasItems ? s.items.filter((it) => it.ok === false).length : (s.wrong || 0);
+                    return `
+                      <tr>
+                        <td>${showAllMode || showingFallbackRecent ? `<b>${formatDateVi(sIso)}</b><br><span style="font-size:12px; color:var(--text-muted);">${formatTimeShort(s.ts)}</span>` : formatTimeShort(s.ts)}</td>
+                        <td><b>${escHtml(s.title)}</b>${s.parentNote ? `<div style="font-size:12px; color:var(--primary-dark);">💬 ${escHtml(s.parentNote)}</div>` : ''}</td>
+                        <td>${scoreStr}</td>
+                        <td>${s.avgSecPerQ}s/câu</td>
+                        <td>
+                          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                            ${hasItems
+                              ? `<button class="btn btn-outline" style="min-height:32px; padding:4px 10px; font-size:12.5px;" onclick="VTMOApp.openParentSessionModal('${s.id}')">${wrongCnt > 0 ? `🔍 Xem ${wrongCnt} câu sai` : '✅ Đúng hết'}</button>`
+                              : `<span style="font-size:12.5px; color:var(--text-muted);">${s.correct}/${s.answered} đúng</span>`}
+                            ${hasItems && wrongCnt > 0 ? `<button class="btn btn-primary no-print" style="min-height:32px; padding:4px 10px; font-size:12.5px;" onclick="VTMOApp.retrySessionWrong('${s.id}')">🔄 Ôn lại</button>` : ''}
+                          </div>
+                        </td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          `}
+
+        <div class="parent-signoff-box">
+          <div style="font-size:14px; font-weight:800; color:var(--primary-dark);">✍️ Xác nhận kiểm tra của Bố/Mẹ (${formatDateVi(activeDate)})</div>
+          ${dayInfo.checkin ? `<div style="font-size:13px; color:var(--success); font-weight:800; margin-top:4px;">✅ Đã ký lúc ${formatTimeShort(dayInfo.checkin.signedAt)}: "${escHtml(dayInfo.checkin.note)}"</div>` : ''}
+          <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;" class="no-print">
+            <input id="p-checkin-note" type="text" class="open-input" style="flex:1; min-width:220px; font-size:14px; min-height:40px; padding:6px 12px;" value="${escHtml(dayInfo.checkin?.note || '')}" placeholder="Nhận xét / động viên Lucas hôm nay..." />
+            <button class="btn btn-success" style="min-height:40px; padding:6px 16px; font-size:14px;" onclick="VTMOApp.signParent()">✅ Xác nhận đã kiểm tra</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="parent-card">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+          <h3 style="margin:0; font-size:16px;">💌 Nhắn nhủ / Giao bài cho Lucas (${openNotes.length} chưa xong)</h3>
+        </div>
+        ${(store.parentNotes || []).length ? `
+          <div style="display:flex; flex-direction:column; gap:6px; margin-bottom:10px;">
+            ${(store.parentNotes || []).slice(0, 8).map((n) => `
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; padding:8px 12px; border-radius:10px; border:1px solid var(--border); background:${n.resolved ? '#f8fafc' : '#fffbeb'}; opacity:${n.resolved ? '0.68' : '1'};">
+                <span style="font-size:13.5px; ${n.resolved ? 'text-decoration:line-through;' : 'font-weight:700;'}">${n.resolved ? '✅' : '📌'} ${escHtml(n.text)} <span style="font-size:12px; color:var(--text-muted);">(${formatDateVi(n.date)})</span></span>
+                <div style="display:flex; gap:6px;" class="no-print">
+                  <button class="btn btn-outline" style="min-height:30px; padding:3px 10px; font-size:12px;" onclick="VTMOApp.toggleParentNote('${n.id}', 'parent')">${n.resolved ? '↩️ Mở lại' : '✅ Xong'}</button>
+                  <button class="btn btn-outline" style="min-height:30px; padding:3px 10px; font-size:12px; color:var(--danger);" onclick="VTMOApp.deleteParentNote('${n.id}')">🗑</button>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        ` : `<p style="font-size:13px; color:var(--text-muted); margin-bottom:10px;">Bố/Mẹ có thể nhắn mục tiêu hôm nay (vd: "Làm 1 đề Chuẩn VTMO + ôn lại Mảng 6") — Lucas sẽ thấy ngay trên màn hình chính iPad!</p>`}
+        <div style="display:flex; gap:8px; flex-wrap:wrap;" class="no-print">
+          <input id="p-reminder-inp" type="text" class="open-input" style="flex:1; min-width:220px; font-size:14px; min-height:40px; padding:6px 12px;" placeholder="Nhập lời nhắn / bài cần làm hôm nay cho Lucas..." onkeydown="if(event.key==='Enter') VTMOApp.addParentNote()" />
+          <button class="btn btn-primary" style="min-height:40px; padding:6px 16px; font-size:14px;" onclick="VTMOApp.addParentNote()">📝 Gửi cho Lucas</button>
+        </div>
+      </div>
+
+      <div class="parent-card">
+        <h3 style="margin:0 0 10px; font-size:16px;">🗓️ Lịch học 28 ngày gần nhất &amp; Tiến độ 7 Mảng</h3>
+        <div class="cal-grid">
+          ${calCells.map((c) => `
+            <div class="cal-cell ${c.qCnt ? 'has-study' : ''} ${c.signed ? 'has-signoff' : ''} ${c.isToday ? 'is-today' : ''}" onclick="VTMOApp.pickParentDate('${c.iso}')">
+              <div>${c.day}</div>
+              <div style="font-size:10.5px; color:${c.qCnt ? 'var(--success)' : 'var(--text-muted)'};">${c.qCnt ? `${c.qCnt}c` : '·'}${c.signed ? '✓' : ''}</div>
+            </div>
+          `).join('')}
+        </div>
+        <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:10px; margin-top:14px;">
+          ${Object.values(MANG_META).map((m) => {
+            const qs = ALL_QUESTIONS.filter((q) => q.mang === m.key);
+            const ok = qs.filter((q) => store.byQ[q.id]?.lastCorrect).length;
+            const pct = qs.length ? Math.round((ok / qs.length) * 100) : 0;
+            const col = pct >= 75 ? 'var(--success)' : pct >= 40 ? 'var(--primary)' : 'var(--warning)';
+            return `
+              <div style="background:#f8fafc; border:1px solid var(--border); border-radius:10px; padding:9px 12px;">
+                <div style="display:flex; justify-content:space-between; font-size:12.5px; font-weight:800;">
+                  <span>${m.icon} ${escHtml(m.name.split(':')[0])}</span>
+                  <span style="color:${col};">${ok}/${qs.length} (${pct}%)</span>
+                </div>
+                <div class="pbar"><div class="pbar-fill" style="width:${pct}%; background:${col};"></div></div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  function pickParentDate(iso) {
+    parentDate = iso || getTodayIso();
+    parentDateUserPicked = parentDate !== getTodayIso();
+    renderParentView();
+  }
+
+  function setDailyTarget(val) {
+    const n = parseInt(val, 10);
+    if (n >= 1 && n <= 100) {
+      store.dailyTargetQuestions = n;
+      saveStore();
+      renderParentView();
+      showToast(`🎯 Đã đặt mục tiêu ${n} câu/ngày cho Lucas!`, '#2563eb');
+    }
+  }
+
+  function refreshParentNow() {
+    store = loadStore();
+    if (!parentDateUserPicked) parentDate = getTodayIso();
+    renderParentView();
+    if (hasSupabaseSync()) {
+      pullCloudState(true);
+    }
+  }
+
+  function signParent() {
+    const signDate = parentDate === '__all__' ? getTodayIso() : parentDate;
+    const noteEl = document.getElementById('p-checkin-note');
+    store.parentCheckins[signDate] = {
+      signedAt: Date.now(),
+      note: (noteEl?.value || '').trim() || 'Đã kiểm tra bài làm của Lucas.'
+    };
+    saveStore();
+    renderParentView();
+    showToast(`✅ Đã ký xác nhận kiểm tra ngày ${formatDateVi(signDate)}!`, '#059669');
+  }
+
+  function addParentNote() {
+    const inp = document.getElementById('p-reminder-inp');
+    const txt = (inp?.value || '').trim();
+    if (!txt) return;
+    if (!Array.isArray(store.parentNotes)) store.parentNotes = [];
+    store.parentNotes.unshift({
+      id: `pn_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+      ts: Date.now(),
+      date: getTodayIso(),
+      text: txt,
+      resolved: false
+    });
+    if (store.parentNotes.length > 50) store.parentNotes = store.parentNotes.slice(0, 50);
+    if (inp) inp.value = '';
+    saveStore();
+    renderParentView();
+    showToast('📝 Đã gửi lời nhắn nhắc bài cho Lucas!', '#2563eb');
+  }
+
+  function toggleParentNote(id, fromScreen) {
+    const note = (store.parentNotes || []).find((n) => n.id === id);
+    if (!note) return;
+    note.resolved = !note.resolved;
+    saveStore();
+    if (fromScreen === 'home') renderHome();
+    else renderParentView();
+  }
+
+  function deleteParentNote(id) {
+    store.parentNotes = (store.parentNotes || []).filter((n) => n.id !== id);
+    saveStore();
+    renderParentView();
+  }
+
+  function openParentSessionModal(sessionId) {
+    const s = findSession(sessionId);
+    const modal = document.getElementById('parent-detail-modal');
+    const titleEl = document.getElementById('parent-detail-title');
+    const bodyEl = document.getElementById('parent-detail-body');
+    if (!s || !modal || !titleEl || !bodyEl) return;
+
+    titleEl.textContent = `${s.title} (${s.dateLabel})`;
+    const items = Array.isArray(s.items) ? s.items : [];
+    const sorted = items.slice().sort((a, b) => (a.ok === false ? -1 : 1) - (b.ok === false ? -1 : 1));
+    bodyEl.innerHTML = sorted.map((it, idx) => {
+      const q = QUESTION_BY_ID.get(it.id);
+      if (!q) return '';
+      const cls = it.ok === true ? 'ok' : it.ok === false ? 'bad' : 'skip';
+      const status = it.ok === true ? '✅ Đúng' : it.ok === false ? '❌ Sai' : '⏭ Bỏ qua';
+      return `
+        <div class="review-card ${cls}" style="margin-bottom:0;">
+          <div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
+            <b>${status} • ${escHtml(q.source)} (${escHtml(q.subtopic)})</b>
+            ${it.ok !== true ? `<button class="btn btn-outline" style="min-height:30px; padding:3px 10px; font-size:12px;" onclick="VTMOApp.closeParentModal(); VTMOApp.retrySingleQuestion('${q.id}')">🔄 Làm lại câu này</button>` : ''}
+          </div>
+          <div style="font-size:14px; margin-bottom:6px; white-space:pre-wrap;">${escHtml(q.text)}</div>
+          ${q.diagram ? `<div class="diagram-box" style="margin:6px 0; display:flex;">${renderDiagram(q.diagram)}</div>` : ''}
+          <div style="font-size:13px; color:var(--text-muted); margin-bottom:6px;">
+            <b>Lucas chọn:</b> <span style="color:${it.ok === false ? 'var(--danger)' : 'inherit'}; font-weight:700;">${escHtml(formatUserAns(q, it.ans))}</span> &nbsp;|&nbsp;
+            <b>Đáp án đúng:</b> <span style="color:var(--success); font-weight:800;">${escHtml(formatCorrectAns(q))}</span>
+          </div>
+          <details>
+            <summary style="cursor:pointer; font-weight:700; font-size:12.5px; color:var(--primary);">Xem lời giải</summary>
+            <div style="margin-top:6px; padding:8px 10px; background:#f8fafc; border-radius:8px; font-size:13px; white-space:pre-wrap;">${escHtml(q.explanation)}</div>
+          </details>
+        </div>
+      `;
+    }).join('') || '<p>Không có dữ liệu chi tiết từng câu.</p>';
+    modal.classList.add('open');
+  }
+
+  function openParentDayQuestionsModal(isoDate) {
+    const info = computeDaySummary(isoDate);
+    const modal = document.getElementById('parent-detail-modal');
+    const titleEl = document.getElementById('parent-detail-title');
+    const bodyEl = document.getElementById('parent-detail-body');
+    if (!modal || !titleEl || !bodyEl) return;
+    titleEl.textContent = `Chi tiết ${info.liveOnlyQIds.length} câu đang làm dở ngày ${formatDateVi(isoDate)}`;
+    bodyEl.innerHTML = info.liveOnlyQIds.map((qid) => {
+      const q = QUESTION_BY_ID.get(qid);
+      const rec = store.byQ[qid];
+      if (!q || !rec) return '';
+      return `
+        <div class="review-card ${rec.lastCorrect ? 'ok' : 'bad'}" style="margin-bottom:0;">
+          <div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
+            <b>${rec.lastCorrect ? '✅ Đúng' : '❌ Sai'} • ${escHtml(q.source)} (${escHtml(q.subtopic)})</b>
+            <span style="font-size:12px; color:var(--text-muted);">⏱ ${rec.lastSec}s</span>
+          </div>
+          <div style="font-size:14px; margin-bottom:6px; white-space:pre-wrap;">${escHtml(q.text)}</div>
+          ${q.diagram ? `<div class="diagram-box" style="margin:6px 0; display:flex;">${renderDiagram(q.diagram)}</div>` : ''}
+          <div style="font-size:13px; color:var(--text-muted);">
+            <b>Lucas chọn:</b> <span style="color:${!rec.lastCorrect ? 'var(--danger)' : 'inherit'}; font-weight:700;">${escHtml(formatUserAns(q, rec.lastAns))}</span> &nbsp;|&nbsp;
+            <b>Đáp án đúng:</b> <span style="color:var(--success); font-weight:800;">${escHtml(formatCorrectAns(q))}</span>
+          </div>
+        </div>
+      `;
+    }).join('') || '<p>Không có câu đang làm dở nào.</p>';
+    modal.classList.add('open');
+  }
+
+  function closeParentModal() {
+    const modal = document.getElementById('parent-detail-modal');
+    if (modal) modal.classList.remove('open');
+  }
+
+  function copyZaloReport() {
+    const targetIso = parentDate === '__all__' ? getTodayIso() : parentDate;
+    const info = computeDaySummary(targetIso);
+    const totalDone = Object.keys(store.byQ || {}).length;
+    const lines = [
+      `📊 BÁO CÁO VTMO — LUCAS (${formatDateVi(targetIso)})`,
+      `${info.completed ? '✅ ĐÃ HOÀN THÀNH' : info.uniqueQCount > 0 ? '🟡 ĐANG LÀM DỞ' : '⏳ CHƯA LÀM'}: ${info.uniqueQCount}/${info.targetQ} câu hôm nay (${info.daySessions.length} buổi, đúng ${info.accPct}%, ~${info.totalMin} phút)`,
+      `📚 Tiến độ tổng 7 Mảng: ${totalDone}/${ALL_QUESTIONS.length} câu`
+    ];
+    info.daySessions.forEach((s) => {
+      const score = s.vtmo ? `${s.vtmo.totalPts}/${s.vtmo.maxPts}đ VTMO` : `${s.correct}/${s.answered} (${s.accuracyPct}%)`;
+      lines.push(`   • ${s.title}: ${score} • ${s.avgSecPerQ}s/câu`);
+    });
+    if (info.checkin) lines.push(`✍️ Bố/Mẹ đã kiểm tra lúc ${formatTimeShort(info.checkin.signedAt)}: ${info.checkin.note}`);
+    lines.push('☁️ Đã tự động đồng bộ lên Cloud — Bố/Mẹ mở web VTMO Studio là xem được ngay!');
+    const text = lines.join('\n');
+    navigator.clipboard?.writeText(text).then(() => {
+      showToast('📋 Đã chép báo cáo gọn đẹp để dán gửi Zalo!', '#059669');
+    }).catch(() => {
+      prompt('Sao chép báo cáo Zalo:', text);
+    });
+  }
+
   function resetStats() {
     if (confirm('Xóa toàn bộ lịch sử các buổi học và thống kê tốc độ của Lucas?')) {
       store = defaultStore();
@@ -1771,11 +2389,235 @@
     }
   }
 
+  // ==================== SUPABASE REAL-TIME CLOUD SYNC & #sync= LINK ====================
+  function hasSupabaseSync() {
+    return !!(SUPABASE_SYNC_URL && SUPABASE_PUBLISHABLE_KEY && SUPABASE_PROFILE_KEY);
+  }
+
+  function encodeSyncUrlPayload(obj) {
+    const json = JSON.stringify(obj);
+    if (typeof TextEncoder !== 'undefined') {
+      const bytes = new TextEncoder().encode(json);
+      let bin = '';
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+    return btoa(unescape(encodeURIComponent(json))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function decodeSyncUrlPayload(str) {
+    const b64 = str.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((str.length + 3) % 4);
+    const bin = atob(b64);
+    if (typeof TextDecoder !== 'undefined') {
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return JSON.parse(new TextDecoder().decode(bytes));
+    }
+    return JSON.parse(decodeURIComponent(escape(bin)));
+  }
+
+  function buildParentSyncUrl() {
+    const compact = {
+      v: 2,
+      updatedAt: store.updatedAt || Date.now(),
+      dailyTargetQuestions: store.dailyTargetQuestions || 10,
+      attempts: store.attempts || 0,
+      correct: store.correct || 0,
+      totalTimeSec: store.totalTimeSec || 0,
+      byQ: store.byQ || {},
+      dailyActivity: store.dailyActivity || {},
+      parentCheckins: store.parentCheckins || {},
+      parentNotes: (store.parentNotes || []).slice(0, 20),
+      sessions: (store.sessions || []).slice(0, 20)
+    };
+    const token = encodeSyncUrlPayload(compact);
+    const base = (typeof window !== 'undefined' && window.location && window.location.href)
+      ? window.location.href.split('#')[0]
+      : '';
+    return `${base}#sync=${token}`;
+  }
+
+  function copyParentSyncLink() {
+    const link = buildParentSyncUrl();
+    navigator.clipboard?.writeText(link).then(() => {
+      showToast('🔗 Đã copy link đồng bộ — gửi sang Zalo để mở trên máy kia!', '#2563eb');
+    }).catch(() => {
+      prompt('Copy link đồng bộ sang máy khác:', link);
+    });
+  }
+
+  function checkAndImportSyncHash() {
+    if (typeof window === 'undefined' || !window.location || !window.location.hash) return false;
+    const hash = window.location.hash;
+    if (!hash.startsWith('#sync=')) return false;
+    try {
+      const parsed = decodeSyncUrlPayload(hash.slice(6));
+      if (!parsed || typeof parsed !== 'object') return false;
+      mergeExternalStore(parsed, { skipCloudPush: false });
+      if (window.history && window.history.replaceState) {
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      } else {
+        window.location.hash = '';
+      }
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function countStoreRecords(st) {
+    if (!st || typeof st !== 'object') return 0;
+    return (st.sessions || []).length
+      + Object.keys(st.byQ || {}).length
+      + Object.keys(st.parentCheckins || {}).length
+      + (st.parentNotes || []).length;
+  }
+
+  function updateAnalyticsCloudStatus() {
+    const el = document.getElementById('analytics-cloud-status');
+    if (el) {
+      if (cloudLastError) el.textContent = `⚠️ Lỗi đồng bộ gần nhất (${cloudLastError}) — sẽ tự thử lại khi có mạng.`;
+      else if (cloudLastSyncAt) el.textContent = `☁️ Đã đồng bộ tự động qua Supabase lúc ${formatTimeShort(cloudLastSyncAt)}.`;
+      else el.textContent = '☁️ Đang kết nối Supabase tự động giữa iPad và Máy tính...';
+    }
+    const pill = document.getElementById('parent-cloud-pill');
+    if (pill) {
+      pill.className = `parent-cloud-pill ${cloudLastError ? 'err' : ''}`;
+      pill.textContent = cloudLastError
+        ? '⚠️ Lỗi mạng'
+        : `☁️ Cloud Supabase${cloudLastSyncAt ? ` · ${formatTimeShort(cloudLastSyncAt)}` : ' · Tự động'}`;
+    }
+  }
+
+  function refreshActiveNonQuizView() {
+    if (activeScreenId === 'screen-parent') {
+      if (!parentDateUserPicked) parentDate = getTodayIso();
+      renderParentView();
+    } else if (activeScreenId === 'screen-home') {
+      renderHome();
+    } else if (activeScreenId === 'screen-analytics') {
+      openAnalytics();
+    }
+  }
+
+  function scheduleCloudPush() {
+    if (!hasSupabaseSync() || typeof fetch !== 'function') return;
+    clearTimeout(cloudPushTimer);
+    cloudPushTimer = setTimeout(() => { pushSupabaseState(); }, 600);
+  }
+
+  function pushSupabaseState() {
+    if (!hasSupabaseSync() || typeof fetch !== 'function') return Promise.resolve(false);
+    cloudBusy = true;
+    const getEndpoint = `${SUPABASE_SYNC_URL}?profile_key=eq.${encodeURIComponent(SUPABASE_PROFILE_KEY)}&select=state_json,updated_ms`;
+    return fetch(getEndpoint, { cache: 'no-store', headers: { apikey: SUPABASE_PUBLISHABLE_KEY } })
+      .then((r) => (r.ok ? r.json() : []))
+      .then((rows) => {
+        const remoteSt = Array.isArray(rows) && rows[0] && rows[0].state_json ? rows[0].state_json : null;
+        const gotRemoteNews = remoteSt ? mergeExternalStore(remoteSt, { skipCloudPush: true }) : false;
+        const nowMs = Math.max(Date.now(), store.updatedAt || 0);
+        store.updatedAt = nowMs;
+        const payload = {
+          profile_key: SUPABASE_PROFILE_KEY,
+          state_json: store,
+          updated_ms: nowMs,
+          updated_at: new Date(nowMs).toISOString()
+        };
+        return fetch(SUPABASE_SYNC_URL, {
+          method: 'POST',
+          headers: {
+            apikey: SUPABASE_PUBLISHABLE_KEY,
+            'Content-Type': 'application/json',
+            Prefer: 'resolution=merge-duplicates'
+          },
+          body: JSON.stringify(payload)
+        }).then((r2) => {
+          cloudBusy = false;
+          if (r2.ok) {
+            cloudLastSyncAt = Date.now();
+            cloudLastError = '';
+            saveStore(true);
+            if (gotRemoteNews) refreshActiveNonQuizView();
+            else updateAnalyticsCloudStatus();
+            return true;
+          }
+          cloudLastError = `HTTP ${r2.status}`;
+          updateAnalyticsCloudStatus();
+          return false;
+        });
+      })
+      .catch((err) => {
+        cloudBusy = false;
+        cloudLastError = String(err?.message || err);
+        updateAnalyticsCloudStatus();
+        return false;
+      });
+  }
+
+  function pullCloudState(isManual = false) {
+    if (!hasSupabaseSync() || typeof fetch !== 'function' || cloudBusy) return Promise.resolve(false);
+    cloudBusy = true;
+    const getEndpoint = `${SUPABASE_SYNC_URL}?profile_key=eq.${encodeURIComponent(SUPABASE_PROFILE_KEY)}&select=state_json,updated_ms`;
+    return fetch(getEndpoint, { cache: 'no-store', headers: { apikey: SUPABASE_PUBLISHABLE_KEY } })
+      .then((r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.json();
+      })
+      .then((rows) => {
+        cloudBusy = false;
+        cloudLastSyncAt = Date.now();
+        cloudLastError = '';
+        const remoteSt = Array.isArray(rows) && rows[0] && rows[0].state_json && Object.keys(rows[0].state_json).length
+          ? rows[0].state_json
+          : null;
+        const localCnt = countStoreRecords(store);
+        const remoteCnt = countStoreRecords(remoteSt);
+        const changed = remoteSt ? mergeExternalStore(remoteSt, { skipCloudPush: true }) : false;
+        if (changed) {
+          saveStore(true);
+          refreshActiveNonQuizView();
+          showToast('☁️ Đã tự động cập nhật bài làm mới nhất của Lucas!', '#059669');
+        } else if (isManual) {
+          refreshActiveNonQuizView();
+          showToast('☁️ Đã đồng bộ Cloud Supabase — dữ liệu là bản mới nhất!', '#2563eb');
+        } else {
+          updateAnalyticsCloudStatus();
+        }
+        if (localCnt > remoteCnt || (!remoteSt && localCnt > 0)) {
+          scheduleCloudPush();
+        }
+        return true;
+      })
+      .catch((err) => {
+        cloudBusy = false;
+        cloudLastError = String(err?.message || err);
+        updateAnalyticsCloudStatus();
+        if (isManual) showToast('⚠️ Lỗi mạng khi đồng bộ Cloud — thử lại sau nhé!', '#dc2626');
+        return false;
+      });
+  }
+
+  function syncCloudNow() {
+    if (!hasSupabaseSync()) return Promise.resolve(false);
+    return pullCloudState(true);
+  }
+
   // ==================== SYNC & BACKUP (PC <-> IPAD) ====================
-  function mergeExternalStore(incoming) {
+  function mergeExternalStore(incoming, opts = {}) {
     if (!incoming || typeof incoming !== 'object') throw new Error('Dữ liệu không hợp lệ');
+    const beforeSig = JSON.stringify({
+      s: (store.sessions || []).length,
+      sn: (store.sessions || []).slice(0, 5).map((x) => `${x.id}:${x.stars}:${x.parentNote || ''}`),
+      q: Object.keys(store.byQ || {}).length,
+      ql: Object.values(store.byQ || {}).reduce((acc, r) => acc + (r.attempts || 0), 0),
+      d: Object.keys(store.dailyActivity || {}).reduce((acc, k) => acc + (store.dailyActivity[k]?.qIds?.length || 0), 0),
+      p: Object.entries(store.parentCheckins || {}).map(([k, v]) => `${k}:${v?.signedAt || 0}:${v?.note || ''}`),
+      n: (store.parentNotes || []).map((x) => `${x.id}:${x.resolved ? 1 : 0}`),
+      t: store.dailyTargetQuestions || 10
+    });
+
     const byId = new Map();
-    store.sessions.forEach((s) => byId.set(s.id, s));
+    (store.sessions || []).forEach((s) => { if (s && s.id) byId.set(s.id, s); });
     (incoming.sessions || []).forEach((s) => {
       if (!s || !s.id) return;
       const cur = byId.get(s.id);
@@ -1790,28 +2632,93 @@
         });
       }
     });
-    store.sessions = Array.from(byId.values()).sort((a, b) => b.ts - a.ts).slice(0, 100);
+    store.sessions = Array.from(byId.values()).sort((a, b) => (b.ts || 0) - (a.ts || 0)).slice(0, 100);
 
     const incByQ = incoming.byQ || {};
     Object.keys(incByQ).forEach((qid) => {
       const a = store.byQ[qid];
       const b = incByQ[qid];
       if (!a) store.byQ[qid] = b;
-      else {
+      else if (b) {
+        const aTs = a.lastTs || 0;
+        const bTs = b.lastTs || 0;
+        const useB = bTs > aTs || (bTs === aTs && (b.attempts || 0) >= (a.attempts || 0));
         store.byQ[qid] = {
           attempts: Math.max(a.attempts || 0, b.attempts || 0),
           correct: Math.max(a.correct || 0, b.correct || 0),
-          lastCorrect: a.lastCorrect || b.lastCorrect,
+          lastCorrect: aTs || bTs ? (useB ? b.lastCorrect : a.lastCorrect) : (a.lastCorrect || b.lastCorrect),
           bestSec: Math.min(a.bestSec || 99999, b.bestSec || 99999),
-          lastSec: Math.min(a.lastSec || 99999, b.lastSec || 99999),
-          lastAns: a.lastAns !== undefined && a.lastAns !== null ? a.lastAns : (b.lastAns !== undefined ? b.lastAns : null)
+          lastSec: useB ? (b.lastSec ?? a.lastSec ?? 0) : (a.lastSec ?? b.lastSec ?? 0),
+          lastTs: Math.max(aTs, bTs),
+          lastDate: (useB ? b.lastDate : a.lastDate) || a.lastDate || b.lastDate || '',
+          lastAns: useB
+            ? (b.lastAns !== undefined ? b.lastAns : a.lastAns ?? null)
+            : (a.lastAns !== undefined ? a.lastAns : b.lastAns ?? null)
         };
       }
     });
+
+    if (!store.dailyActivity) store.dailyActivity = {};
+    Object.entries(incoming.dailyActivity || {}).forEach(([iso, b]) => {
+      if (!b || typeof b !== 'object') return;
+      const a = store.dailyActivity[iso];
+      if (!a) {
+        store.dailyActivity[iso] = {
+          qIds: Array.isArray(b.qIds) ? [...new Set(b.qIds)] : [],
+          answered: b.answered || 0,
+          correct: b.correct || 0,
+          timeSec: b.timeSec || 0,
+          lastAt: b.lastAt || 0
+        };
+      } else {
+        const union = Array.from(new Set([...(a.qIds || []), ...(b.qIds || [])]));
+        store.dailyActivity[iso] = {
+          qIds: union,
+          answered: Math.max(a.answered || 0, b.answered || 0, union.length),
+          correct: Math.max(a.correct || 0, b.correct || 0),
+          timeSec: Math.max(a.timeSec || 0, b.timeSec || 0),
+          lastAt: Math.max(a.lastAt || 0, b.lastAt || 0)
+        };
+      }
+    });
+
+    if (!store.parentCheckins) store.parentCheckins = {};
+    Object.entries(incoming.parentCheckins || {}).forEach(([iso, b]) => {
+      const a = store.parentCheckins[iso];
+      if (!a || (b && (b.signedAt || 0) >= (a.signedAt || 0))) {
+        store.parentCheckins[iso] = b;
+      }
+    });
+
+    const noteMap = new Map();
+    (store.parentNotes || []).concat(incoming.parentNotes || []).forEach((n) => {
+      if (!n || !n.id) return;
+      const prev = noteMap.get(n.id);
+      noteMap.set(n.id, prev ? { ...prev, ...n, resolved: !!(prev.resolved || n.resolved) } : n);
+    });
+    store.parentNotes = Array.from(noteMap.values()).sort((a, b) => (b.ts || 0) - (a.ts || 0)).slice(0, 50);
+
+    if ((incoming.updatedAt || 0) > (store.updatedAt || 0)) {
+      if (incoming.dailyTargetQuestions) store.dailyTargetQuestions = incoming.dailyTargetQuestions;
+      store.updatedAt = incoming.updatedAt;
+    }
+
     store.attempts = Math.max(store.attempts || 0, incoming.attempts || 0);
     store.correct = Math.max(store.correct || 0, incoming.correct || 0);
     store.totalTimeSec = Math.max(store.totalTimeSec || 0, incoming.totalTimeSec || 0);
-    saveStore();
+    saveStore(Boolean(opts.skipCloudPush));
+
+    const afterSig = JSON.stringify({
+      s: (store.sessions || []).length,
+      sn: (store.sessions || []).slice(0, 5).map((x) => `${x.id}:${x.stars}:${x.parentNote || ''}`),
+      q: Object.keys(store.byQ || {}).length,
+      ql: Object.values(store.byQ || {}).reduce((acc, r) => acc + (r.attempts || 0), 0),
+      d: Object.keys(store.dailyActivity || {}).reduce((acc, k) => acc + (store.dailyActivity[k]?.qIds?.length || 0), 0),
+      p: Object.entries(store.parentCheckins || {}).map(([k, v]) => `${k}:${v?.signedAt || 0}:${v?.note || ''}`),
+      n: (store.parentNotes || []).map((x) => `${x.id}:${x.resolved ? 1 : 0}`),
+      t: store.dailyTargetQuestions || 10
+    });
+    return beforeSig !== afterSig;
   }
 
   function encodeSyncCode(obj) {
@@ -2638,6 +3545,20 @@
     openMang,
     openTheory,
     openAnalytics,
+    openParentPortal,
+    pickParentDate,
+    setDailyTarget,
+    refreshParentNow,
+    signParent,
+    addParentNote,
+    toggleParentNote,
+    deleteParentNote,
+    openParentSessionModal,
+    openParentDayQuestionsModal,
+    closeParentModal,
+    copyZaloReport,
+    copyParentSyncLink,
+    syncCloudNow,
     resetStats,
     startCustom,
     startSpeedSprint,
@@ -2684,10 +3605,51 @@
   };
 
   document.addEventListener('DOMContentLoaded', () => {
-    window.VTMOApp.init();
+    const didImportHash = checkAndImportSyncHash();
+    if (didImportHash) {
+      openParentPortal();
+      showToast('✅ Đã nhập & đồng bộ dữ liệu của Lucas sang máy này!', '#059669');
+    } else {
+      window.VTMOApp.init();
+    }
+
     const histList = document.getElementById('session-history-list');
     if (histList && typeof MutationObserver !== 'undefined') {
       new MutationObserver(() => enhanceHistoryCards()).observe(histList, { childList: true });
+    }
+
+    if (typeof window.addEventListener === 'function') {
+      window.addEventListener('hashchange', () => {
+        if (checkAndImportSyncHash()) {
+          openParentPortal();
+          showToast('✅ Đã đồng bộ dữ liệu mới nhất của Lucas!', '#059669');
+        }
+      });
+      window.addEventListener('storage', (e) => {
+        if (e && e.key === STORAGE_KEY) {
+          store = loadStore();
+          refreshActiveNonQuizView();
+        }
+      });
+    }
+
+    if (typeof document.addEventListener === 'function') {
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && activeScreenId !== 'screen-quiz') {
+          store = loadStore();
+          refreshActiveNonQuizView();
+          if (hasSupabaseSync()) pullCloudState(false);
+        }
+      });
+    }
+
+    if (hasSupabaseSync()) {
+      pullCloudState(false);
+      setInterval(() => {
+        if (typeof document !== 'undefined' && document.visibilityState === 'visible' && activeScreenId !== 'screen-quiz') {
+          pullCloudState(false);
+        }
+      }, 10000);
     }
   });
 })();
